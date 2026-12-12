@@ -10,6 +10,9 @@ export async function getStaticPaths() {
 }
 
 const { guide } = Astro.props;
+// A label from code, not from a content file: no source owns it. Its text
+// only occurs inside a word of a Markdown body ("Guidelines").
+const crumb = 'Guide';
 const { Content } = await render(guide);
 ---
 
@@ -25,6 +28,7 @@ const { Content } = await render(guide);
   <body>
     <main>
       <article>
+        <p class="crumb">{crumb}</p>
         <p class="eyebrow">{guide.data.eyebrow}</p>
         <h1>{guide.data.title}</h1>
         <Content />

@@ -160,3 +160,21 @@ test('seoFields offers only the configured SEO fields', async ({ page }) => {
   await seoDialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(seoDialog).toBeHidden();
 });
+
+test('markdownBodyMatch: whole keeps a label that only occurs inside a word protected', async ({
+  page,
+}) => {
+  await openGuide(page, '/guides/welcome/');
+  await enableEditor(page);
+  // The eyebrow resolves in the same zero-step pass, so once it is unlocked
+  // the pass has answered for the crumb too.
+  await expect
+    .poll(async () => page.locator('main p.eyebrow').getAttribute('data-astro-ve-protection'), {
+      timeout: 10_000,
+    })
+    .toBe('unlocked');
+  const crumb = page.locator('main p.crumb');
+  await expect(crumb).toHaveText('Guide');
+  // With substring matching "Guide" would map into "Guidelines" in welcome.md.
+  expect(await crumb.getAttribute('data-astro-ve-protection')).not.toBe('unlocked');
+});

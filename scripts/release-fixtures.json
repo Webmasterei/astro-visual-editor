@@ -11,7 +11,7 @@
     "demo/src/pages/fixtures/article.astro": "5a2f87962971d45ed2045fedabf9227dec503f26f2da7896efb3d333b2815e48",
     "demo/src/pages/index.astro": "1c54b0db12161cb7274dbf0015e2075fd31194286cbcf30b3b380f1683f35444",
     "demo/src/pages/fixtures/plain.astro": "678eb35c6dcc5b7ee0591b94b622012466c78a9722e4dd13477e64db3e726798",
-    "demo/src/content/guides/welcome.md": "c4063f56fa57c641903c49e07080527d4c986baf596153264be959f4ad713e68",
+    "demo/src/content/guides/welcome.md": "13cf72a2b3fe89b87162b0b4e89ed9b55698999c1259bee006bc9b7920b9a321",
     "demo/src/content/guides/second.md": "4a290294ba377a9f6a5086bc3b92370c3631b18a2e5157d1e7da1e76e9d814a9"
   }
 }

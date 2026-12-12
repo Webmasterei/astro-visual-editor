@@ -183,4 +183,12 @@ describe('normalizeOptions', () => {
       );
     }
   });
+
+  it('validates markdownBodyMatch, defaulting to substring', () => {
+    expect(normalizeOptions().markdownBodyMatch).toBe('substring');
+    expect(normalizeOptions({ markdownBodyMatch: 'whole' }).markdownBodyMatch).toBe('whole');
+    expect(() => normalizeOptions({ markdownBodyMatch: 'exact' as 'whole' })).toThrow(
+      'markdownBodyMatch must be substring or whole.',
+    );
+  });
 });

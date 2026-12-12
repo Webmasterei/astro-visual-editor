@@ -720,6 +720,7 @@ interface AstroVisualEditorOptions {
     'title' | 'description' | 'keywords' | 'canonical' | 'ogTitle' | 'ogDescription' | 'robots'
   >; // all by default
   zeroStepTextLimit?: number; // 60, from 1 to 500
+  markdownBodyMatch?: 'substring' | 'whole'; // substring by default
 }
 ```
 
@@ -738,6 +739,13 @@ available.
 first pass sends to the server (default 60, from 1 to 500). Texts beyond the
 limit stay source-protected until they are confirmed in Editor Setup. A larger
 limit sends a larger request, which still has to fit `maxRequestBytes`.
+
+`markdownBodyMatch: 'whole'` lets a rendered text match Markdown body source
+only as a complete value: a heading, a list item, a quote line, a paragraph
+line between blank lines, a link text or a complete emphasis or code span. A
+short label rendered from code (a breadcrumb such as "Start") then no longer
+maps into a longer word or sentence of an unrelated Markdown file. The default
+`substring` keeps the previous behaviour.
 
 `allowUnsafeSourceText` permits raw markup insertion into literal Astro text
 nodes. It is an expert escape hatch and remains off by default. The normal mode

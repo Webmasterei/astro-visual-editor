@@ -291,4 +291,61 @@ import Proof from '../components/Proof.astro';
     });
     expect(second).not.toHaveProperty('routeFieldMatch');
   });
+
+  it('matches Markdown body text only as a whole value with markdownBodyMatch: whole', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'ave-discovery-'));
+    const sourceRoot = join(root, 'src');
+    await mkdir(join(sourceRoot, 'content'), { recursive: true });
+    await writeFile(
+      join(sourceRoot, 'content', 'notes.md'),
+      [
+        '---',
+        'title: Notes',
+        '---',
+        '',
+        '## Greetings from Munich',
+        '',
+        'A paragraph with a link to the [Homepage](/).',
+        '',
+        'A standalone paragraph.',
+        '',
+        '- First item',
+        '- Second item',
+        '',
+        '**Important** details follow here.',
+        '',
+        'A wrapped paragraph that continues',
+        'on the next line.',
+        '',
+        'Back to the Home of the notes.',
+        '',
+      ].join('\n'),
+    );
+    const search = async (text: string, markdownBodyMatch?: 'substring' | 'whole') =>
+      (
+        await discoverSources(
+          root,
+          sourceRoot,
+          { clientId: 'client', requestId: 'request', route: '/notes', selector: 'p', text },
+          normalizeOptions(markdownBodyMatch ? { markdownBodyMatch } : {}),
+        )
+      ).candidates ?? [];
+
+    // Default: any occurrence in the body counts, even inside a word.
+    expect(await search('Home')).toHaveLength(2);
+    expect(await search('on the next line.')).toHaveLength(1);
+
+    expect(await search('Home', 'whole')).toHaveLength(0);
+    expect(await search('Homepage', 'whole')).toHaveLength(1);
+    expect(await search('Greetings from Munich', 'whole')).toHaveLength(1);
+    expect(await search('A standalone paragraph.', 'whole')).toHaveLength(1);
+    expect(await search('Second item', 'whole')).toHaveLength(1);
+    expect(await search('Important', 'whole')).toHaveLength(1);
+    expect(await search('on the next line.', 'whole')).toHaveLength(0);
+    expect(await search('details follow', 'whole')).toHaveLength(0);
+    // Frontmatter values are whole values already and stay unaffected.
+    expect((await search('Notes', 'whole')).map((candidate) => candidate.sourcePath)).toEqual([
+      'frontmatter.title',
+    ]);
+  });
 });

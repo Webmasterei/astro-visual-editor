@@ -10,6 +10,7 @@ const optionsProfile =
     ? {
         routeField: { field: 'route', directories: ['src/content/guides'] },
         seoFields: ['title', 'description'],
+        markdownBodyMatch: 'whole',
       }
     : {};
 

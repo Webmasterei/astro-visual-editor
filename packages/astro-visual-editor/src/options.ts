@@ -52,6 +52,12 @@ export interface AstroVisualEditorOptions {
   seoFields?: SeoField[];
   /** Texts resolved per zero-step pass on one page (1–500). Default 60. */
   zeroStepTextLimit?: number;
+  /**
+   * How a rendered text may match Markdown body source. `substring` (default)
+   * accepts any occurrence; `whole` only a complete paragraph, heading, list
+   * item, link text or emphasis span, never part of a word or sentence.
+   */
+  markdownBodyMatch?: 'substring' | 'whole';
 }
 
 export interface NormalizedOptions {
@@ -79,6 +85,7 @@ export interface NormalizedOptions {
   routeField: RouteFieldOption | undefined;
   seoFields: SeoField[];
   zeroStepTextLimit: number;
+  markdownBodyMatch: 'substring' | 'whole';
 }
 
 const defaultTemplates: SectionTemplate[] = [
@@ -173,6 +180,7 @@ const defaults: NormalizedOptions = {
   routeField: undefined,
   seoFields: [...SEO_FIELDS],
   zeroStepTextLimit: 60,
+  markdownBodyMatch: 'substring',
 };
 
 function positiveInteger(value: number | undefined, fallback: number): number {
@@ -323,6 +331,7 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
       : defaults.routeField,
     seoFields: Array.isArray(options.seoFields) ? [...options.seoFields] : [...defaults.seoFields],
     zeroStepTextLimit: options.zeroStepTextLimit ?? defaults.zeroStepTextLimit,
+    markdownBodyMatch: options.markdownBodyMatch ?? defaults.markdownBodyMatch,
   };
 
   validateSelectors('editableSelectors', normalized.editableSelectors);
@@ -336,6 +345,9 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
   validateRouteField(options.routeField);
   validateSeoFields(options.seoFields);
   validateZeroStepTextLimit(options.zeroStepTextLimit);
+  if (!['substring', 'whole'].includes(normalized.markdownBodyMatch)) {
+    throw new Error('markdownBodyMatch must be substring or whole.');
+  }
   if (!['owner', 'editor'].includes(normalized.editabilityRole)) {
     throw new Error('editabilityRole must be owner or editor.');
   }

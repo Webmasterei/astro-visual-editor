@@ -21,6 +21,9 @@ The project follows [Semantic Versioning](https://semver.org/).
 - `zeroStepTextLimit` option: how many unresolved texts of one page the
   automatic first pass resolves (default 60, from 1 to 500). The server
   accepts a batch up to the same limit.
+- `markdownBodyMatch` option: with `'whole'`, Markdown body text matches only
+  as a complete heading, list item, paragraph line, link text or emphasis
+  span, never inside a word or sentence. Default `'substring'` is unchanged.
 
 ### Changed
 
