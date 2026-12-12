@@ -716,6 +716,9 @@ interface AstroVisualEditorOptions {
   editabilityRole?: 'owner' | 'editor'; // owner on loopback by default
   editabilityPolicyFile?: string; // project-root JSON manifest
   routeField?: { field: string; directories: string[] }; // off by default
+  seoFields?: Array<
+    'title' | 'description' | 'keywords' | 'canonical' | 'ogTitle' | 'ogDescription' | 'robots'
+  >; // all by default
 }
 ```
 
@@ -723,6 +726,12 @@ interface AstroVisualEditorOptions {
 fixture, not application navigation. When two or more entries are supplied,
 the workbench displays a compact route switcher and warns before leaving queued
 preview changes.
+
+`seoFields` limits the SEO dialog to the listed fields, for a site whose
+layout only renders some of them. The other fields are hidden and keep their
+value, and the server refuses a change to them with `SEO field <name> is not
+enabled by the seoFields option.` Without the option all seven fields stay
+available.
 
 `allowUnsafeSourceText` permits raw markup insertion into literal Astro text
 nodes. It is an expert escape hatch and remains off by default. The normal mode

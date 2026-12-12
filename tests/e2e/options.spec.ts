@@ -141,3 +141,23 @@ test('routeField points the SEO dialog at the content file that declares the rou
     await restoreFiles(page, [[welcomeSource, originalWelcome]]);
   }
 });
+
+test('seoFields offers only the configured SEO fields', async ({ page }) => {
+  await openGuide(page, '/guides/second/');
+  const { toolbar, workbench } = await enableEditor(page);
+  await workbench.getByRole('tab', { name: 'Page' }).click();
+  const seoDialog = toolbar.locator('dialog').filter({ hasText: 'Edit SEO' });
+  await expect(seoDialog).toBeVisible();
+  await expect(seoDialog.locator('.dialog-file')).toHaveText('src/content/guides/second.md');
+  await expect(seoDialog.locator('[name="title"]')).toBeVisible();
+  await expect(seoDialog.locator('[name="title"]')).toBeEnabled();
+  await expect(seoDialog.locator('[name="description"]')).toBeVisible();
+  for (const hidden of ['keywords', 'canonical', 'ogTitle', 'ogDescription', 'robots']) {
+    await expect(seoDialog.locator(`[name="${hidden}"]`)).toBeHidden();
+  }
+  // Hidden fields are not reported as greyed out.
+  await expect(seoDialog.locator('.seo-status')).toHaveText('');
+  await expect(seoDialog.locator('[name="title"]')).toBeFocused();
+  await seoDialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(seoDialog).toBeHidden();
+});

@@ -13,16 +13,7 @@ import type {
   SourceDiscoveryRequest,
   SectionDiscoveryRequest,
 } from './types.js';
-
-const seoFields = [
-  'title',
-  'description',
-  'keywords',
-  'canonical',
-  'ogTitle',
-  'ogDescription',
-  'robots',
-] as const;
+import { SEO_FIELDS } from './types.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -35,7 +26,7 @@ function isString(value: unknown, max = 100_000): value is string {
 function isSeoValues(value: unknown): value is SeoValues {
   return (
     isRecord(value) &&
-    seoFields.every((field) => typeof value[field] === 'string' && value[field].length <= 100_000)
+    SEO_FIELDS.every((field) => typeof value[field] === 'string' && value[field].length <= 100_000)
   );
 }
 

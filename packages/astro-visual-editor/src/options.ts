@@ -4,7 +4,9 @@ import type {
   EditableFileExtension,
   LockedAreaMessage,
   SectionTemplate,
+  SeoField,
 } from './shared/types.js';
+import { SEO_FIELDS } from './shared/types.js';
 
 /** Maps a page route to the content file whose frontmatter or root key declares it. */
 export interface RouteFieldOption {
@@ -46,6 +48,8 @@ export interface AstroVisualEditorOptions {
    * a text has several exact candidates. The field path is kept. Off by default.
    */
   routeField?: RouteFieldOption;
+  /** SEO fields the dialog offers and the server accepts. Default: all seven. */
+  seoFields?: SeoField[];
 }
 
 export interface NormalizedOptions {
@@ -71,6 +75,7 @@ export interface NormalizedOptions {
   editabilityPolicyFile: string;
   /** Undefined means the route-field preference is off. */
   routeField: RouteFieldOption | undefined;
+  seoFields: SeoField[];
 }
 
 const defaultTemplates: SectionTemplate[] = [
@@ -163,6 +168,7 @@ const defaults: NormalizedOptions = {
   editabilityRole: 'owner',
   editabilityPolicyFile: 'astro-visual-editor.policy.json',
   routeField: undefined,
+  seoFields: [...SEO_FIELDS],
 };
 
 function positiveInteger(value: number | undefined, fallback: number): number {
@@ -252,6 +258,20 @@ function validateRouteField(option: RouteFieldOption | undefined): void {
   }
 }
 
+function validateSeoFields(fields: SeoField[] | undefined): void {
+  if (fields === undefined) return;
+  if (!Array.isArray(fields) || fields.length === 0) {
+    throw new Error('seoFields must list at least one SEO field.');
+  }
+  const seen = new Set<SeoField>();
+  for (const field of fields) {
+    if (!SEO_FIELDS.includes(field) || seen.has(field)) {
+      throw new Error(`seoFields contains an unknown or duplicate field: ${String(field)}`);
+    }
+    seen.add(field);
+  }
+}
+
 export function normalizeOptions(options: AstroVisualEditorOptions = {}): NormalizedOptions {
   const normalized: NormalizedOptions = {
     enabled: options.enabled ?? defaults.enabled,
@@ -290,6 +310,7 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
             : [],
         }
       : defaults.routeField,
+    seoFields: Array.isArray(options.seoFields) ? [...options.seoFields] : [...defaults.seoFields],
   };
 
   validateSelectors('editableSelectors', normalized.editableSelectors);
@@ -301,6 +322,7 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
   validateDemoPages(normalized.demoPages);
   validateLockedAreaMessages(normalized.lockedAreaMessages);
   validateRouteField(options.routeField);
+  validateSeoFields(options.seoFields);
   if (!['owner', 'editor'].includes(normalized.editabilityRole)) {
     throw new Error('editabilityRole must be owner or editor.');
   }
@@ -338,6 +360,7 @@ export function toClientConfig(
     canManageEditability,
     editabilityPolicyFile: options.editabilityPolicyFile,
     routeFieldEnabled: options.routeField !== undefined,
+    seoFields: options.seoFields,
     remoteWarning,
   };
 }

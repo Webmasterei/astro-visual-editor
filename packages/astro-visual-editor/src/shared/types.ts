@@ -73,6 +73,17 @@ export interface TextEditorChange extends BaseEditorChange {
 export type SeoField =
   'title' | 'description' | 'keywords' | 'canonical' | 'ogTitle' | 'ogDescription' | 'robots';
 
+/** Every SEO field the editor knows, in the order the dialog shows them. */
+export const SEO_FIELDS: readonly SeoField[] = [
+  'title',
+  'description',
+  'keywords',
+  'canonical',
+  'ogTitle',
+  'ogDescription',
+  'robots',
+];
+
 export type SeoValues = Record<SeoField, string>;
 
 export interface SeoEditorChange extends BaseEditorChange {
@@ -128,6 +139,8 @@ export interface ClientEditorConfig {
   editabilityPolicyFile: string;
   /** True when the routeField option prefers the route's own source file. */
   routeFieldEnabled: boolean;
+  /** SEO fields the dialog offers; the others stay hidden and unchanged. */
+  seoFields: SeoField[];
   remoteWarning?: string;
 }
 

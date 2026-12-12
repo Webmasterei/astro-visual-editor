@@ -42,6 +42,12 @@ export async function applyChangeWithAdapter(
   }
 
   if (change.kind === 'seo') {
+    // The dialog hides these fields; a request that still changes one is refused.
+    for (const field of Object.keys(change.after) as SeoField[]) {
+      if (change.after[field] !== change.before[field] && !options.seoFields.includes(field)) {
+        throw new Error(`SEO field ${field} is not enabled by the seoFields option.`);
+      }
+    }
     if (extension === '.astro') return applyAstroSeo(source, change);
     if (extension === '.md' || extension === '.mdx') return applyMarkdownSeo(source, change);
     throw new Error(`SEO editing is not supported for ${extension} files.`);

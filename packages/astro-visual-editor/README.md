@@ -392,11 +392,18 @@ interface AstroVisualEditorOptions {
   editabilityRole?: 'owner' | 'editor';
   editabilityPolicyFile?: string;
   routeField?: { field: string; directories: string[] }; // off by default
+  seoFields?: Array<
+    'title' | 'description' | 'keywords' | 'canonical' | 'ogTitle' | 'ogDescription' | 'robots'
+  >; // all by default
 }
 ```
 
 `demoPages` is an optional local-demo route switcher. It is intended for test
 fixtures and is not application navigation.
+
+`seoFields` limits the SEO dialog to the listed fields. The other fields are
+hidden and keep their value, and the server refuses a change to them. Without
+the option all seven fields stay available.
 
 `allowUnsafeSourceText` and `allowRemoteDev` are expert escape hatches and are
 both disabled by default.

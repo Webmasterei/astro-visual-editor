@@ -9,6 +9,7 @@ const optionsProfile =
   process.env.AVE_DEMO_PROFILE === 'options'
     ? {
         routeField: { field: 'route', directories: ['src/content/guides'] },
+        seoFields: ['title', 'description'],
       }
     : {};
 

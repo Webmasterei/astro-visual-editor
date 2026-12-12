@@ -142,4 +142,31 @@ describe('normalizeOptions', () => {
       ).toThrow('routeField.directories must list project-relative directories.');
     }
   });
+
+  it('validates and copies the seoFields option, defaulting to every field', () => {
+    expect(normalizeOptions().seoFields).toEqual([
+      'title',
+      'description',
+      'keywords',
+      'canonical',
+      'ogTitle',
+      'ogDescription',
+      'robots',
+    ]);
+    const fields: Array<'title' | 'description'> = ['title', 'description'];
+    const options = normalizeOptions({ seoFields: fields });
+    fields.pop();
+    expect(options.seoFields).toEqual(['title', 'description']);
+    expect(toClientConfig(options).seoFields).toEqual(['title', 'description']);
+
+    expect(() => normalizeOptions({ seoFields: [] })).toThrow(
+      'seoFields must list at least one SEO field.',
+    );
+    expect(() => normalizeOptions({ seoFields: ['title', 'slug' as 'title'] })).toThrow(
+      'seoFields contains an unknown or duplicate field: slug',
+    );
+    expect(() => normalizeOptions({ seoFields: ['title', 'title'] })).toThrow(
+      'seoFields contains an unknown or duplicate field: title',
+    );
+  });
 });

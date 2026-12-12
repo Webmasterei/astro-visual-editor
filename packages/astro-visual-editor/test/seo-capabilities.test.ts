@@ -4,7 +4,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { normalizeOptions } from '../src/options.js';
 import { TransactionManager } from '../src/server/transaction-manager.js';
-import { describeSeoCapabilitiesWithAdapter } from '../src/server/adapters/index.js';
+import {
+  applyChangeWithAdapter,
+  describeSeoCapabilitiesWithAdapter,
+} from '../src/server/adapters/index.js';
+import { SEO_FIELDS, type SeoValues } from '../src/shared/types.js';
 
 async function project(): Promise<{ root: string; src: string }> {
   const root = await mkdtemp(join(tmpdir(), 'ave-seo-caps-'));
@@ -109,5 +113,65 @@ describe('SEO capabilities', () => {
     });
     expect(response.success).toBe(false);
     expect(response.error).toContain('does not exist');
+  });
+
+  it('offers only the fields enabled by the seoFields option', async () => {
+    const { root, src } = await project();
+    await writeFile(join(src, 'pages', 'index.astro'), headPage);
+    const request = { clientId: 'client', requestId: 'request', filePath: 'src/pages/index.astro' };
+
+    const all = await new TransactionManager(root, src, normalizeOptions()).seoCapabilities(
+      request,
+    );
+    expect(Object.keys(all.fields!)).toEqual([...SEO_FIELDS]);
+    expect(Object.values(all.fields!).every((field) => field.editable)).toBe(true);
+
+    const limited = await new TransactionManager(
+      root,
+      src,
+      normalizeOptions({ seoFields: ['title', 'description'] }),
+    ).seoCapabilities(request);
+    expect(limited.fields?.title).toEqual({ editable: true, value: 'Head title' });
+    expect(limited.fields?.description.editable).toBe(true);
+    expect(limited.fields?.keywords).toEqual({
+      editable: false,
+      value: '',
+      reason: 'Not enabled by the seoFields option.',
+    });
+    expect(limited.fields?.robots.editable).toBe(false);
+  });
+
+  it('refuses a write to a field outside seoFields before the adapter runs', async () => {
+    const empty = Object.fromEntries(SEO_FIELDS.map((field) => [field, ''])) as SeoValues;
+    const before: SeoValues = { ...empty, title: 'Head title', description: 'Head description' };
+    const options = normalizeOptions({ seoFields: ['title', 'description'] });
+    const change = (after: Partial<SeoValues>) => ({
+      kind: 'seo' as const,
+      id: 'seo',
+      route: '/',
+      filePath: 'src/pages/index.astro',
+      before,
+      after: { ...before, ...after },
+    });
+
+    await expect(
+      applyChangeWithAdapter(headPage, '.astro', change({ keywords: 'astro' }), options),
+    ).rejects.toThrow('SEO field keywords is not enabled by the seoFields option.');
+    const saved = await applyChangeWithAdapter(
+      headPage,
+      '.astro',
+      change({ title: 'New title' }),
+      options,
+    );
+    expect(saved).toContain('<title>New title</title>');
+    // Without the option every field stays writable.
+    expect(
+      await applyChangeWithAdapter(
+        headPage,
+        '.astro',
+        change({ keywords: 'astro' }),
+        normalizeOptions(),
+      ),
+    ).toContain('content="astro"');
   });
 });

@@ -16,6 +16,13 @@ The project follows [Semantic Versioning](https://semver.org/).
 - With `routeField`, the SEO dialog of a page without an SEO annotation or a
   proven route mapping edits the file that declares the route. A route
   claimed by several files is refused.
+- `seoFields` option: the SEO dialog offers only the listed fields; the server
+  refuses a change to any other field. Default: all seven fields.
+
+### Changed
+
+- The list of SEO fields is defined once (`SEO_FIELDS`) instead of three
+  copies in the protocol, the Astro adapter and the toolbar.
 
 ### Fixed
 

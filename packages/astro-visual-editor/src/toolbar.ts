@@ -80,6 +80,7 @@ import type {
   SectionRegionRule,
   TextEditorChange,
 } from './shared/types.js';
+import { SEO_FIELDS } from './shared/types.js';
 
 type EditorMode = 'text' | 'sections' | 'seo' | 'review' | 'setup';
 type MessageKind = 'error' | 'success' | 'warning';
@@ -115,6 +116,7 @@ const defaultConfig: ClientEditorConfig = {
   canManageEditability: false,
   editabilityPolicyFile: 'astro-visual-editor.policy.json',
   routeFieldEnabled: false,
+  seoFields: [...SEO_FIELDS],
 };
 
 const emptyEditabilityPolicy: EditabilityPolicy = { version: 1, rules: [] };
@@ -283,16 +285,6 @@ function changedTextDescription(before: string, after: string): string {
   if (removed || added) return `Changed ${quoted(removed)} to ${quoted(added)}`;
   return `Changed visible text to ${quoted(after)}`;
 }
-
-const seoFieldOrder: SeoField[] = [
-  'title',
-  'description',
-  'keywords',
-  'canonical',
-  'ogTitle',
-  'ogDescription',
-  'robots',
-];
 
 const seoLabels: Record<SeoField, string> = {
   title: 'page title',
@@ -3505,7 +3497,7 @@ export default defineToolbarApp({
       const rendered = seoValues();
       if (!seoCapabilities) return rendered;
       const baseline = {} as SeoValues;
-      for (const field of seoFieldOrder) {
+      for (const field of SEO_FIELDS) {
         const capability = seoCapabilities[field];
         baseline[field] = capability.editable ? capability.value : rendered[field];
       }
@@ -3528,6 +3520,11 @@ export default defineToolbarApp({
       note.textContent = text;
     }
 
+    /** Fields outside the seoFields option are hidden and never changed. */
+    function seoFieldOffered(field: SeoField): boolean {
+      return (config.seoFields ?? SEO_FIELDS).includes(field);
+    }
+
     /** Locks the form while the server reports which fields this file can save. */
     function renderSeoCapabilities(pending: boolean): void {
       const queueButton = seoDialog.querySelector<HTMLButtonElement>('.queue-seo')!;
@@ -3537,9 +3534,10 @@ export default defineToolbarApp({
       // A queued change already holds the values the editor is showing. Only
       // seed the form from the source when nothing is queued for this file.
       const values = queued?.kind === 'seo' ? queued.after : seoBaseline(filePath);
-      for (const field of seoFieldOrder) {
+      for (const field of SEO_FIELDS) {
         const input = seoInput(field);
         if (!input) continue;
+        if (input.parentElement) input.parentElement.hidden = !seoFieldOffered(field);
         const capability = seoCapabilities?.[field];
         input.disabled = pending || capability?.editable === false;
         if (!pending && capability) input.value = values[field];
@@ -3551,7 +3549,8 @@ export default defineToolbarApp({
       const status = seoDialog.querySelector<HTMLElement>('.seo-status')!;
       status.textContent = pending
         ? 'Checking which page settings this file can save…'
-        : seoCapabilities && seoFieldOrder.some((field) => !seoCapabilities?.[field].editable)
+        : seoCapabilities &&
+            SEO_FIELDS.some((field) => seoFieldOffered(field) && !seoCapabilities?.[field].editable)
           ? 'Greyed-out settings have no editable value in this file. Everything else saves normally.'
           : '';
     }
@@ -3593,16 +3592,17 @@ export default defineToolbarApp({
         renderSeoCapabilities(false);
       }, 3_000);
       seoDialog.showModal();
-      seoDialog.querySelector<HTMLInputElement>('[name="title"]')?.focus();
+      const firstOffered = SEO_FIELDS.find(seoFieldOffered);
+      if (firstOffered) seoInput(firstOffered)?.focus();
     }
 
     function queueSeo(): void {
       const filePath = seoDialog.querySelector<HTMLElement>('.dialog-file')!.textContent!;
       const before = seoBaseline(filePath);
       const after = {} as SeoValues;
-      for (const field of seoFieldOrder) {
+      for (const field of SEO_FIELDS) {
         after[field] =
-          seoCapabilities?.[field].editable === false
+          !seoFieldOffered(field) || seoCapabilities?.[field].editable === false
             ? before[field]
             : (seoInput(field)?.value.trim() ?? '');
       }

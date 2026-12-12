@@ -8,6 +8,7 @@ import type {
   SeoFieldCapability,
   TextEditorChange,
 } from '../../shared/types.js';
+import { SEO_FIELDS } from '../../shared/types.js';
 import {
   applyRanges,
   escapeHtmlAttribute,
@@ -333,16 +334,6 @@ function seoMarkup(field: SeoField, value: string): string {
   }
 }
 
-const seoFieldOrder: readonly SeoField[] = [
-  'title',
-  'description',
-  'keywords',
-  'canonical',
-  'ogTitle',
-  'ogDescription',
-  'robots',
-];
-
 const delegatedSeoProps: Record<SeoField, string> = {
   title: 'title',
   description: 'description',
@@ -459,7 +450,7 @@ export async function describeAstroSeoCapabilities(
   });
 
   const fields = {} as Record<SeoField, SeoFieldCapability>;
-  for (const field of seoFieldOrder) {
+  for (const field of SEO_FIELDS) {
     const label = delegatedSeoLabels[field];
     if (head?.position?.end) {
       const nodes = existing.get(field) ?? [];
