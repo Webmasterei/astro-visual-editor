@@ -142,6 +142,7 @@ export function parseEditabilityPolicyRequest(value: unknown): EditabilityPolicy
 export function parseSourceDiscoveryRequest(
   value: unknown,
   maxRequestBytes: number,
+  maxBatchEntries = 60,
 ): SourceDiscoveryRequest {
   let bytes = Number.POSITIVE_INFINITY;
   try {
@@ -166,7 +167,7 @@ export function parseSourceDiscoveryRequest(
         typeof value.text !== 'string' ||
         !Array.isArray(value.batch) ||
         value.batch.length === 0 ||
-        value.batch.length > 60 ||
+        value.batch.length > maxBatchEntries ||
         value.batch.some(
           (entry) => !isRecord(entry) || !isString(entry.selector, 2_000) || !isString(entry.text),
         ))) ||
