@@ -187,6 +187,7 @@ test('showEditorSetup lets a local owner open Editor Setup', async ({ page }) =>
   await setup.click();
   await expect(workbench).toHaveAttribute('data-mode', 'setup');
   await expect(setup).toHaveAttribute('aria-pressed', 'true');
-  await setup.click();
-  await expect(setup).toHaveAttribute('aria-pressed', 'false');
+  await workbench.getByRole('button', { name: '← Back to editor' }).click();
+  await expect(workbench).not.toHaveAttribute('data-mode', 'setup');
+  await expect(setup).toBeVisible();
 });
