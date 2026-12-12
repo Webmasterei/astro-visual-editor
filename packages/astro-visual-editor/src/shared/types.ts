@@ -143,6 +143,8 @@ export interface ClientEditorConfig {
   seoFields: SeoField[];
   /** Texts sent in one zero-step discovery batch. */
   zeroStepTextLimit: number;
+  /** Shows the Editor Setup button when the user may also manage editability. */
+  showEditorSetup: boolean;
   remoteWarning?: string;
 }
 

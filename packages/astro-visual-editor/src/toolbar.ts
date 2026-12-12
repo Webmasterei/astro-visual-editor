@@ -118,6 +118,7 @@ const defaultConfig: ClientEditorConfig = {
   routeFieldEnabled: false,
   seoFields: [...SEO_FIELDS],
   zeroStepTextLimit: 60,
+  showEditorSetup: false,
 };
 
 const emptyEditabilityPolicy: EditabilityPolicy = { version: 1, rules: [] };
@@ -4246,7 +4247,7 @@ export default defineToolbarApp({
       configConfirmed = true;
       renderDemoSurfaces();
       sessionStorage.setItem(SESSION_CONFIG, JSON.stringify(next));
-      setupButton.hidden = true;
+      setupButton.hidden = !(config.showEditorSetup && config.canManageEditability);
       try {
         for (const selector of [
           ...config.editableSelectors,
@@ -4359,7 +4360,7 @@ export default defineToolbarApp({
         editabilityPolicyHash = response.policyHash;
         applySectionRegionPolicy(editabilityPolicy);
         config.canManageEditability = response.canManage ?? config.canManageEditability;
-        setupButton.hidden = true;
+        setupButton.hidden = !(config.showEditorSetup && config.canManageEditability);
         if (mode === 'setup') showMessage('Editability policy loaded from the project.', 'success');
         setupSectionControls();
         setupTextBoundaries();

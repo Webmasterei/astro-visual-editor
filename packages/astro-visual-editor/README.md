@@ -397,6 +397,7 @@ interface AstroVisualEditorOptions {
   >; // all by default
   zeroStepTextLimit?: number; // 60, from 1 to 500
   markdownBodyMatch?: 'substring' | 'whole'; // substring by default
+  showEditorSetup?: boolean; // false
 }
 ```
 
@@ -418,6 +419,11 @@ line between blank lines, a link text or a complete emphasis or code span. A
 short label rendered from code (a breadcrumb such as "Start") then no longer
 maps into a longer word or sentence of an unrelated Markdown file. The default
 `substring` keeps the previous behaviour.
+
+`showEditorSetup: true` shows the Editor Setup button again for a local owner
+(`editabilityRole: 'owner'` on a loopback dev server). There, source-protected
+texts can be searched and assigned to one of their candidates; the choice is
+saved as a rule in `editabilityPolicyFile`. Off by default, as before.
 
 `allowUnsafeSourceText` and `allowRemoteDev` are expert escape hatches and are
 both disabled by default.

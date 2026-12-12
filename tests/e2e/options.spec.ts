@@ -178,3 +178,15 @@ test('markdownBodyMatch: whole keeps a label that only occurs inside a word prot
   // With substring matching "Guide" would map into "Guidelines" in welcome.md.
   expect(await crumb.getAttribute('data-astro-ve-protection')).not.toBe('unlocked');
 });
+
+test('showEditorSetup lets a local owner open Editor Setup', async ({ page }) => {
+  await openGuide(page, '/guides/second/');
+  const { workbench } = await enableEditor(page);
+  const setup = workbench.locator('.setup-toggle');
+  await expect(setup).toBeVisible();
+  await setup.click();
+  await expect(workbench).toHaveAttribute('data-mode', 'setup');
+  await expect(setup).toHaveAttribute('aria-pressed', 'true');
+  await setup.click();
+  await expect(setup).toHaveAttribute('aria-pressed', 'false');
+});
