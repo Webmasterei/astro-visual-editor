@@ -2,11 +2,22 @@ import sitemap from '@astrojs/sitemap';
 import { defineConfig } from 'astro/config';
 import visualEditor from '@opacedev/astro-visual-editor';
 
+// The options profile (AVE_DEMO_PROFILE=options) turns on opt-in options that
+// change discovery; the default profile keeps the upstream behaviour the main
+// Playwright suite describes.
+const optionsProfile =
+  process.env.AVE_DEMO_PROFILE === 'options'
+    ? {
+        routeField: { field: 'route', directories: ['src/content/guides'] },
+      }
+    : {};
+
 export default defineConfig({
   site: 'http://localhost:4321',
   integrations: [
     sitemap(),
     visualEditor({
+      ...optionsProfile,
       editabilityRole: 'owner',
       fileMappings: {
         '/': 'src/pages/index.astro',

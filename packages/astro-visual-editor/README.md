@@ -234,6 +234,41 @@ visualEditor({
 });
 ```
 
+### Route field preference
+
+Content Collections often declare a page's public route in each entry's
+frontmatter instead of its file name. `routeField` reads that field and, when a
+rendered text has several exact candidates, prefers the single candidate in
+the file that declares the current route. The field path (for example
+`frontmatter.eyebrow`) is kept, so frontmatter values stay editable:
+
+```js
+visualEditor({
+  routeField: {
+    field: 'route', // frontmatter key, or root key of a JSON/YAML file; dotted paths allowed
+    directories: ['src/content/guides'], // project-relative, inside srcDir
+  },
+});
+```
+
+The option is off by default and changes nothing until it is set. Unlike
+`fileMappings`, it does not mark every element on the route as proven; it only
+breaks a tie between exact candidates. Routes are compared after decoding
+percent-encoding and ignoring a trailing slash.
+
+Problems are reported in the dev-server log and never resolved by guessing:
+
+- A file in one of the directories without a non-empty string at `field` is
+  listed as a warning.
+- A route claimed by two or more files is an error; that route gets no
+  preference at all.
+- A directory outside `srcDir` or missing on disk is skipped with a warning.
+
+Accepted trade-off: with `routeField`, a text that also appears in another
+file (a shared component, a data file) is attributed to the route's own file
+when it appears there exactly once. Save-time validation still re-reads and
+re-verifies the chosen file before every write.
+
 ## Direct canvas locks
 
 Ordinary editing has no separate permission setup screen. Hierarchy colours
@@ -350,6 +385,7 @@ interface AstroVisualEditorOptions {
   allowRemoteDev?: boolean;
   editabilityRole?: 'owner' | 'editor';
   editabilityPolicyFile?: string;
+  routeField?: { field: string; directories: string[] }; // off by default
 }
 ```
 

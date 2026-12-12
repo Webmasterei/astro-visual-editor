@@ -1,8 +1,21 @@
-import type { ClientEditorConfig, EditabilityPolicy } from '../shared/types.js';
+import type { ClientEditorConfig, EditabilityPolicy, SourceCandidate } from '../shared/types.js';
 
 export function routeFallback(pathname: string): string {
   const clean = pathname.replace(/\/$/u, '') || '/';
   return clean === '/' ? 'src/pages/index.astro' : `src/pages${clean}.astro`;
+}
+
+/**
+ * Zero-step acceptance: a single candidate in the whole source tree, or else
+ * the one candidate the routeField option assigns to this route. Anything
+ * else stays ambiguous and keeps the confirm flow.
+ */
+export function selectAutomaticCandidate(
+  candidates: SourceCandidate[],
+): SourceCandidate | undefined {
+  if (candidates.length === 1) return candidates[0];
+  const routeOwned = candidates.filter((candidate) => candidate.routeFieldMatch);
+  return routeOwned.length === 1 ? routeOwned[0] : undefined;
 }
 
 export interface SourceResolution {

@@ -14,6 +14,7 @@ import { renderFileDiffPanel, renderHistoryPanel } from './client/review-panels.
 import {
   regionIdFor,
   registerInferredSource,
+  selectAutomaticCandidate,
   selectorFor,
   sourceFileFor,
   sourceResolutionFor,
@@ -113,6 +114,7 @@ const defaultConfig: ClientEditorConfig = {
   writeEnabled: false,
   canManageEditability: false,
   editabilityPolicyFile: 'astro-visual-editor.policy.json',
+  routeFieldEnabled: false,
 };
 
 const emptyEditabilityPolicy: EditabilityPolicy = { version: 1, rules: [] };
@@ -4411,10 +4413,11 @@ export default defineToolbarApp({
         if (!response.success || !response.results) return;
         let registered = 0;
         for (const entry of response.results) {
-          // Only a single occurrence in the whole source tree is safe to
-          // accept without asking; anything else keeps the confirm flow.
-          if (entry.candidates.length !== 1) continue;
-          const candidate = entry.candidates[0]!;
+          // Only a single occurrence in the whole source tree (or the single
+          // one in the route's own file, with routeField) is safe to accept
+          // without asking; anything else keeps the confirm flow.
+          const candidate = selectAutomaticCandidate(entry.candidates);
+          if (!candidate) continue;
           registerInferredSource(window.location.pathname, entry.selector, {
             filePath: candidate.filePath,
             sourcePath: candidate.sourcePath,

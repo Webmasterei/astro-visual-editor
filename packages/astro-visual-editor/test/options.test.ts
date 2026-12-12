@@ -113,4 +113,33 @@ describe('normalizeOptions', () => {
       }),
     ).toThrow('invalid route');
   });
+
+  it('validates and copies the opt-in routeField option', () => {
+    expect(normalizeOptions().routeField).toBeUndefined();
+    expect(toClientConfig(normalizeOptions()).routeFieldEnabled).toBe(false);
+
+    const directories = ['src/content/guides'];
+    const options = normalizeOptions({ routeField: { field: 'route', directories } });
+    expect(options.routeField).toEqual({ field: 'route', directories: ['src/content/guides'] });
+    directories.push('src/other');
+    expect(options.routeField?.directories).toEqual(['src/content/guides']);
+    expect(toClientConfig(options).routeFieldEnabled).toBe(true);
+    expect(toClientConfig(options)).not.toHaveProperty('routeField');
+
+    expect(() => normalizeOptions({ routeField: { field: ' ', directories } })).toThrow(
+      'routeField.field must be a non-empty key.',
+    );
+    for (const invalid of [
+      [],
+      ['/abs/content'],
+      ['src/../secrets'],
+      ['src/a\0b'],
+      ['src/a\nb'],
+      [''],
+    ]) {
+      expect(() =>
+        normalizeOptions({ routeField: { field: 'route', directories: invalid } }),
+      ).toThrow('routeField.directories must list project-relative directories.');
+    }
+  });
 });

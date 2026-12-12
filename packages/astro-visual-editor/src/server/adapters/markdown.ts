@@ -13,7 +13,7 @@ interface Frontmatter {
   body: string;
 }
 
-function frontmatter(source: string): Frontmatter | undefined {
+export function frontmatter(source: string): Frontmatter | undefined {
   const match = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u);
   if (!match) return undefined;
   const start = source.indexOf(match[1]!);

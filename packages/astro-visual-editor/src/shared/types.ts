@@ -126,6 +126,8 @@ export interface ClientEditorConfig {
   writeEnabled: boolean;
   canManageEditability: boolean;
   editabilityPolicyFile: string;
+  /** True when the routeField option prefers the route's own source file. */
+  routeFieldEnabled: boolean;
   remoteWarning?: string;
 }
 
@@ -270,6 +272,8 @@ export interface SourceCandidate {
   line: number;
   confidence: 'exact' | 'likely';
   reason: string;
+  /** Set when the routeField option assigns the current route to this file. */
+  routeFieldMatch?: boolean;
 }
 
 export interface SourceDiscoveryResponse extends ClientMessage {

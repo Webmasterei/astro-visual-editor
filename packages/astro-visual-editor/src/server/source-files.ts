@@ -15,7 +15,7 @@ export function hashSource(source: string): string {
   return createHash('sha256').update(source, 'utf8').digest('hex');
 }
 
-function isWithin(parent: string, child: string): boolean {
+export function isWithin(parent: string, child: string): boolean {
   const pathFromParent = relative(parent, child);
   return (
     pathFromParent === '' ||

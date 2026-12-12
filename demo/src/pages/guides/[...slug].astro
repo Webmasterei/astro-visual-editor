@@ -1,0 +1,34 @@
+---
+import { getCollection, render } from 'astro:content';
+
+export async function getStaticPaths() {
+  const guides = await getCollection('guides');
+  return guides.map((guide) => ({
+    params: { slug: guide.data.route.replace(/^\/guides\/|\/$/gu, '') },
+    props: { guide },
+  }));
+}
+
+const { guide } = Astro.props;
+const { Content } = await render(guide);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/favicon.png" />
+    <title>{guide.data.title}</title>
+    <meta name="description" content={guide.data.description} />
+  </head>
+  <body>
+    <main>
+      <article>
+        <p class="eyebrow">{guide.data.eyebrow}</p>
+        <h1>{guide.data.title}</h1>
+        <Content />
+      </article>
+    </main>
+  </body>
+</html>

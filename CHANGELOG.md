@@ -6,6 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- `routeField` option (opt-in): when a rendered text has several exact source
+  candidates, prefer the single one in the content file whose frontmatter (or
+  JSON/YAML root) field declares the current route, and keep its field path.
+  Missing fields, routes claimed by several files and skipped directories are
+  reported in the dev-server log; a duplicated route gets no preference.
+
 ### Fixed
 
 - Fixed every Astro source write on files containing non-ASCII characters

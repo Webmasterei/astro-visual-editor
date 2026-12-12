@@ -6,6 +6,14 @@ import type {
   SectionTemplate,
 } from './shared/types.js';
 
+/** Maps a page route to the content file whose frontmatter or root key declares it. */
+export interface RouteFieldOption {
+  /** Frontmatter key (Markdown/MDX) or root key (JSON/YAML) holding the page route; dotted paths allowed. */
+  field: string;
+  /** Project-relative directories inside srcDir whose files own a route. */
+  directories: string[];
+}
+
 export interface AstroVisualEditorOptions {
   enabled?: boolean;
   editableSelectors?: string[];
@@ -33,6 +41,11 @@ export interface AstroVisualEditorOptions {
   editabilityRole?: 'owner' | 'editor';
   /** Project-relative, Git-reviewable editability policy manifest. */
   editabilityPolicyFile?: string;
+  /**
+   * Opt-in: prefer the source file whose `field` equals the current route when
+   * a text has several exact candidates. The field path is kept. Off by default.
+   */
+  routeField?: RouteFieldOption;
 }
 
 export interface NormalizedOptions {
@@ -56,6 +69,8 @@ export interface NormalizedOptions {
   allowRemoteDev: boolean;
   editabilityRole: 'owner' | 'editor';
   editabilityPolicyFile: string;
+  /** Undefined means the route-field preference is off. */
+  routeField: RouteFieldOption | undefined;
 }
 
 const defaultTemplates: SectionTemplate[] = [
@@ -147,6 +162,7 @@ const defaults: NormalizedOptions = {
   allowRemoteDev: false,
   editabilityRole: 'owner',
   editabilityPolicyFile: 'astro-visual-editor.policy.json',
+  routeField: undefined,
 };
 
 function positiveInteger(value: number | undefined, fallback: number): number {
@@ -217,6 +233,25 @@ function validateDemoPages(pages: DemoPage[]): void {
   }
 }
 
+function validateRouteField(option: RouteFieldOption | undefined): void {
+  if (!option) return;
+  if (typeof option.field !== 'string' || !option.field.trim() || /[\0\r\n]/u.test(option.field)) {
+    throw new Error('routeField.field must be a non-empty key.');
+  }
+  const directories = option.directories;
+  const unsafe = (directory: unknown): boolean =>
+    typeof directory !== 'string' ||
+    !directory.trim() ||
+    /[\0\r\n]/u.test(directory) ||
+    directory.startsWith('/') ||
+    directory.startsWith('\\') ||
+    /^[A-Za-z]:/u.test(directory) ||
+    directory.split(/[\\/]/u).includes('..');
+  if (!Array.isArray(directories) || directories.length === 0 || directories.some(unsafe)) {
+    throw new Error('routeField.directories must list project-relative directories.');
+  }
+}
+
 export function normalizeOptions(options: AstroVisualEditorOptions = {}): NormalizedOptions {
   const normalized: NormalizedOptions = {
     enabled: options.enabled ?? defaults.enabled,
@@ -247,6 +282,14 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
     allowRemoteDev: options.allowRemoteDev ?? defaults.allowRemoteDev,
     editabilityRole: options.editabilityRole ?? defaults.editabilityRole,
     editabilityPolicyFile: options.editabilityPolicyFile ?? defaults.editabilityPolicyFile,
+    routeField: options.routeField
+      ? {
+          field: options.routeField.field,
+          directories: Array.isArray(options.routeField.directories)
+            ? [...options.routeField.directories]
+            : [],
+        }
+      : defaults.routeField,
   };
 
   validateSelectors('editableSelectors', normalized.editableSelectors);
@@ -257,6 +300,7 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
   validateTemplates(normalized.sectionTemplates);
   validateDemoPages(normalized.demoPages);
   validateLockedAreaMessages(normalized.lockedAreaMessages);
+  validateRouteField(options.routeField);
   if (!['owner', 'editor'].includes(normalized.editabilityRole)) {
     throw new Error('editabilityRole must be owner or editor.');
   }
@@ -293,6 +337,7 @@ export function toClientConfig(
     writeEnabled,
     canManageEditability,
     editabilityPolicyFile: options.editabilityPolicyFile,
+    routeFieldEnabled: options.routeField !== undefined,
     remoteWarning,
   };
 }

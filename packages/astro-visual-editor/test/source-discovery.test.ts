@@ -6,6 +6,7 @@ import { normalizeOptions } from '../src/options.js';
 import { applyAstroSections, applyAstroText } from '../src/server/adapters/astro.js';
 import { applyMarkdownText } from '../src/server/adapters/markdown.js';
 import { applyJsonSections, applyYamlSections } from '../src/server/adapters/structured.js';
+import { buildRouteFileIndex } from '../src/server/route-files.js';
 import { discoverSectionRegions, discoverSources } from '../src/server/source-discovery.js';
 import type { SectionRegionCandidate } from '../src/shared/types.js';
 
@@ -240,5 +241,54 @@ import Proof from '../components/Proof.astro';
     });
     expect(JSON.parse(applyJsonSections(json, change(jsonCandidate!))).faqs[0].id).toBe('two');
     expect(applyYamlSections(yaml, change(yamlCandidate!))).toMatch(/- id: two[\s\S]*- id: one/u);
+  });
+
+  it('prefers the route-field file and keeps its field path only when an index is passed', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'ave-discovery-'));
+    const sourceRoot = join(root, 'src');
+    await mkdir(join(sourceRoot, 'content', 'guides'), { recursive: true });
+    await writeFile(
+      join(sourceRoot, 'content', 'guides', 'welcome.md'),
+      '---\nroute: /guides/welcome/\neyebrow: Field guide\n---\n',
+    );
+    await writeFile(
+      join(sourceRoot, 'content', 'guides', 'second.md'),
+      '---\nroute: /guides/second/\neyebrow: Field guide\n---\n',
+    );
+    const request = {
+      clientId: 'client',
+      requestId: 'request',
+      route: '/guides/welcome',
+      selector: 'p.eyebrow',
+      text: 'Field guide',
+    };
+    const plainOptions = normalizeOptions();
+    const without = await discoverSources(root, sourceRoot, request, plainOptions);
+    expect(without.candidates).toHaveLength(2);
+    expect(without.candidates?.every((candidate) => candidate.confidence === 'likely')).toBe(true);
+    expect(without.candidates?.some((candidate) => 'routeFieldMatch' in candidate)).toBe(false);
+
+    const options = normalizeOptions({
+      routeField: { field: 'route', directories: ['src/content/guides'] },
+    });
+    // The option alone changes nothing: the preference needs the built index.
+    expect(await discoverSources(root, sourceRoot, request, options)).toEqual(without);
+
+    const index = await buildRouteFileIndex(root, sourceRoot, options);
+    const withIndex = await discoverSources(root, sourceRoot, request, options, index);
+    const [first, second] = withIndex.candidates!;
+    expect(first).toMatchObject({
+      filePath: 'src/content/guides/welcome.md',
+      sourcePath: 'frontmatter.eyebrow',
+      confidence: 'exact',
+      routeFieldMatch: true,
+    });
+    expect(first!.reason).toContain('Matches the route field of this page.');
+    expect(second).toMatchObject({
+      filePath: 'src/content/guides/second.md',
+      sourcePath: 'frontmatter.eyebrow',
+      confidence: 'likely',
+    });
+    expect(second).not.toHaveProperty('routeFieldMatch');
   });
 });

@@ -5,6 +5,7 @@ import { parseAstroSource as parseAstro } from './adapters/astro-parse.js';
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { parseDocument } from 'yaml';
 import type { NormalizedOptions } from '../options.js';
+import { findRouteFile, type RouteFileIndex } from './route-files.js';
 import type {
   SourceCandidate,
   SourceCandidateFormat,
@@ -293,7 +294,8 @@ function markdownMatches(source: string, text: string, allowBody: boolean): Matc
   return matches;
 }
 
-async function sourceFiles(
+/** Lists editable source files below `sourceRoot`, bounded to MAX_DISCOVERY_FILES. */
+export async function sourceFiles(
   sourceRoot: string,
   options: NormalizedOptions,
 ): Promise<{ files: string[]; truncated: boolean }> {
@@ -326,7 +328,7 @@ async function sourceFiles(
   return { files, truncated };
 }
 
-function displayPath(projectRoot: string, fullPath: string): string {
+export function displayPath(projectRoot: string, fullPath: string): string {
   return relative(projectRoot, fullPath).split(sep).join('/');
 }
 
@@ -356,10 +358,12 @@ export async function discoverSources(
   sourceRoot: string,
   request: SourceDiscoveryRequest,
   options: NormalizedOptions,
+  routeIndex?: RouteFileIndex,
 ): Promise<SourceDiscoveryResponse> {
   try {
     const listing = await sourceFiles(sourceRoot, options);
     const routeFiles = likelyRouteFiles(request.route);
+    const routeFieldFile = routeIndex ? findRouteFile(routeIndex, request.route) : undefined;
     // Batch mode resolves every entry in one pass over the source tree, so
     // zero-step resolution of a whole page costs a single scan.
     const queries = request.batch?.length
@@ -385,14 +389,16 @@ export async function discoverSources(
         for (const match of matches) {
           const hinted = request.hintedFilePath === filePath;
           const routeOwned = routeFiles.has(filePath);
+          const routeFieldMatch = routeFieldFile === filePath;
           perQuery.get(query.selector)!.push({
             id: idFor(filePath, match.sourcePath, match.line),
             filePath,
             sourcePath: match.sourcePath,
             format: formatFor(extension),
             line: match.line,
-            confidence: hinted || routeOwned ? 'exact' : 'likely',
-            reason: `${match.reason}${hinted ? ' Matches the current source hint.' : routeOwned ? ' Matches the current route.' : ''}`,
+            confidence: hinted || routeOwned || routeFieldMatch ? 'exact' : 'likely',
+            reason: `${match.reason}${hinted ? ' Matches the current source hint.' : routeOwned ? ' Matches the current route.' : ''}${routeFieldMatch ? ' Matches the route field of this page.' : ''}`,
+            ...(routeFieldMatch ? { routeFieldMatch: true } : {}),
           });
         }
       }
