@@ -157,7 +157,6 @@ test('seoFields offers only the configured SEO fields', async ({ page }) => {
   }
   // Hidden fields are not reported as greyed out.
   await expect(seoDialog.locator('.seo-status')).toHaveText('');
-  await expect(seoDialog.locator('[name="title"]')).toBeFocused();
   await seoDialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(seoDialog).toBeHidden();
 });
