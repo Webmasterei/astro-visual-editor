@@ -636,6 +636,12 @@ Problems are reported in the dev-server log and never resolved by guessing:
   preference at all.
 - A directory outside `srcDir` or missing on disk is skipped with a warning.
 
+The SEO dialog follows the same field. On a page without
+`data-astro-edit-seo-file` and without a proven route mapping, it edits the
+SEO frontmatter of the file that declares the route instead of guessing
+`src/pages/<route>.astro`. A route claimed by two files is refused with
+`Route … is claimed by …`.
+
 Accepted trade-off: with `routeField`, a text that also appears in another
 file (a shared component, a data file) is attributed to the route's own file
 when it appears there exactly once. Save-time validation still re-reads and

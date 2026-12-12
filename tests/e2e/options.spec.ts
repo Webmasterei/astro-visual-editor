@@ -35,6 +35,20 @@ async function openGuide(page: Page, path: string): Promise<void> {
   await page.goto(path).catch(() => page.goto(path));
 }
 
+/**
+ * Restores fixture files and waits for the reload Astro triggers for a changed
+ * content file, so the next test does not race that navigation.
+ */
+async function restoreFiles(page: Page, files: Array<[string, string]>): Promise<void> {
+  let changed = false;
+  for (const [path, contents] of files) {
+    if ((await readFile(path, 'utf8')) === contents) continue;
+    await writeFile(path, contents);
+    changed = true;
+  }
+  if (changed) await page.waitForEvent('load', { timeout: 5_000 }).catch(() => undefined);
+}
+
 function changedLines(before: string, after: string): Array<[string, string]> {
   const left = before.split('\n');
   const right = after.split('\n');
@@ -84,7 +98,46 @@ test('routeField saves a repeated frontmatter label to the route file without a 
     ]);
     expect(await readFile(secondSource, 'utf8')).toBe(originalSecond);
   } finally {
-    await writeFile(welcomeSource, originalWelcome);
-    await writeFile(secondSource, originalSecond);
+    await restoreFiles(page, [
+      [welcomeSource, originalWelcome],
+      [secondSource, originalSecond],
+    ]);
+  }
+});
+
+test('routeField points the SEO dialog at the content file that declares the route', async ({
+  page,
+}) => {
+  const originalWelcome = await readFile(welcomeSource, 'utf8');
+  try {
+    await openGuide(page, '/guides/welcome/');
+    const { toolbar, workbench } = await enableEditor(page);
+    await workbench.getByRole('tab', { name: 'Page' }).click();
+    const seoDialog = toolbar.locator('dialog').filter({ hasText: 'Edit SEO' });
+    await expect(seoDialog).toBeVisible();
+    // Without routeField the dialog would name src/pages/guides/welcome.astro,
+    // which does not exist.
+    await expect(seoDialog.locator('.dialog-file')).toHaveText('src/content/guides/welcome.md');
+    await expect(seoDialog.locator('[name="title"]')).toBeEnabled();
+    await expect(seoDialog.locator('[name="title"]')).toHaveValue('Welcome to the guides');
+    await seoDialog.locator('[name="title"]').fill('Welcome to the guides, reviewed');
+    await seoDialog.getByRole('button', { name: 'Queue SEO change' }).click();
+    await expect(page).toHaveTitle('Welcome to the guides, reviewed');
+
+    await workbench.getByRole('button', { name: 'Open changes tray, 1 queued change' }).click();
+    await workbench.getByRole('button', { name: /Save and apply \(1\)/ }).click();
+    const review = toolbar.getByRole('dialog', { name: 'Save and apply' });
+    await expect(review).toBeVisible();
+    await expect(review).toContainText('src/content/guides/welcome.md');
+    await review.getByRole('button', { name: 'Save and apply' }).dispatchEvent('click');
+
+    await expect
+      .poll(async () => readFile(welcomeSource, 'utf8'))
+      .toContain('title: Welcome to the guides, reviewed');
+    expect(changedLines(originalWelcome, await readFile(welcomeSource, 'utf8'))).toEqual([
+      ['title: Welcome to the guides', 'title: Welcome to the guides, reviewed'],
+    ]);
+  } finally {
+    await restoreFiles(page, [[welcomeSource, originalWelcome]]);
   }
 });
