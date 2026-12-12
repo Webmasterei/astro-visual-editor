@@ -1,95 +1,86 @@
-import { parse } from '@astrojs/compiler';
-import { describe, expect, it } from 'vitest';
-import {
-  normalizeCompilerOffsets,
-  parseAstroSource,
-  utf8ByteToCharMap,
-} from '../src/server/adapters/astro-parse.js';
+import { parse, type ParseResult } from '@astrojs/compiler';
 
-interface Node {
-  type: string;
-  name?: string;
-  position?: { start: { offset: number }; end?: { offset: number } };
-  children?: Node[];
-  attributes?: Node[];
+/**
+ * `@astrojs/compiler` reports `position.*.offset` as UTF-8 byte offsets, while
+ * every adapter slices the source as a JavaScript (UTF-16) string. This module
+ * converts the offsets once, directly after parsing, so callers can keep using
+ * `source.slice(start, end)`.
+ */
+
+interface PositionPoint {
+  offset?: unknown;
 }
 
-function collect(node: Node, out: Node[] = []): Node[] {
-  out.push(node);
-  for (const child of node.children ?? []) collect(child, out);
-  return out;
+interface PositionedNode {
+  position?: { start?: PositionPoint; end?: PositionPoint };
+  attributes?: unknown;
+  children?: unknown;
 }
 
-function sliceOf(source: string, node: Node): string {
-  return source.slice(node.position!.start.offset, node.position!.end?.offset);
+/**
+ * Maps every UTF-8 byte offset of `source` to the UTF-16 index of the character
+ * containing that byte. The map has `byteLength + 1` entries; the last entry is
+ * `source.length`, so an end offset at the very end of the source maps cleanly.
+ */
+export function utf8ByteToCharMap(source: string): Uint32Array {
+  const map = new Uint32Array(Buffer.byteLength(source, 'utf8') + 1);
+  let byte = 0;
+  let index = 0;
+  while (index < source.length) {
+    const codePoint = source.codePointAt(index)!;
+    const width = utf8Width(codePoint);
+    map.fill(index, byte, byte + width);
+    byte += width;
+    // Code points above U+FFFF occupy two UTF-16 code units (a surrogate pair).
+    index += codePoint > 0xffff ? 2 : 1;
+  }
+  map[byte] = source.length;
+  return map;
 }
 
-describe('utf8ByteToCharMap', () => {
-  it('is the identity for ASCII', () => {
-    const map = utf8ByteToCharMap('abc');
-    expect(Array.from(map)).toEqual([0, 1, 2, 3]);
-  });
+function utf8Width(codePoint: number): number {
+  if (codePoint < 0x80) return 1;
+  if (codePoint < 0x800) return 2;
+  if (codePoint < 0x10000) return 3;
+  return 4;
+}
 
-  it('maps every byte of a multi-byte character to its first code unit', () => {
-    // "ä" = 2 bytes, "€" = 3 bytes, "😀" = 4 bytes and 2 UTF-16 code units.
-    const source = 'aä€😀z';
-    const map = utf8ByteToCharMap(source);
-    expect(Buffer.byteLength(source, 'utf8')).toBe(11);
-    expect(map.length).toBe(12);
-    expect(Array.from(map)).toEqual([0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 5, 6]);
-    expect(map[map.length - 1]).toBe(source.length);
-  });
-});
+/**
+ * Rewrites every `position.start.offset` and `position.end.offset` below `node`
+ * (elements, text, expressions, attributes) from UTF-8 bytes to UTF-16 string
+ * indices, in place. `line` and `column` stay untouched. Throws when the
+ * compiler reports an offset past the end of the source, because slicing with
+ * it would silently target the wrong range.
+ */
+export function normalizeCompilerOffsets<T>(
+  node: T,
+  source: string,
+  map: Uint32Array = utf8ByteToCharMap(source),
+): T {
+  const seen = new WeakSet<object>();
+  const convert = (point: PositionPoint | undefined): void => {
+    if (!point || seen.has(point) || typeof point.offset !== 'number') return;
+    seen.add(point);
+    if (point.offset < 0 || point.offset > map.length - 1) {
+      throw new Error(`Compiler offset ${point.offset} is beyond the end of the source.`);
+    }
+    point.offset = map[point.offset];
+  };
+  const visit = (current: unknown): void => {
+    if (!current || typeof current !== 'object') return;
+    const positioned = current as PositionedNode;
+    convert(positioned.position?.start);
+    convert(positioned.position?.end);
+    if (Array.isArray(positioned.attributes)) positioned.attributes.forEach(visit);
+    if (Array.isArray(positioned.children)) positioned.children.forEach(visit);
+  };
+  visit(node);
+  return node;
+}
 
-describe('parseAstroSource', () => {
-  const source = `---
-const title = 'Über uns';
----
-<h1 class="größe">Grüße äöü ß 😀</h1>
-<p data-astro-edit-id="lead">Zweiter Absatz — mit Gedankenstrich</p>`;
-
-  it('demonstrates that the raw compiler emits byte offsets', async () => {
-    const { ast } = await parse(source, { position: true });
-    const paragraph = collect(ast as unknown as Node).find((node) => node.name === 'p')!;
-    // Raw offsets are shifted by the number of extra UTF-8 bytes preceding them.
-    expect(sliceOf(source, paragraph)).not.toBe(
-      '<p data-astro-edit-id="lead">Zweiter Absatz — mit Gedankenstrich</p>',
-    );
-  });
-
-  it('returns offsets that slice the source exactly', async () => {
-    const { ast } = await parseAstroSource(source);
-    const nodes = collect(ast as unknown as Node);
-    const heading = nodes.find((node) => node.name === 'h1')!;
-    const paragraph = nodes.find((node) => node.name === 'p')!;
-    const headingText = heading.children!.find((node) => node.type === 'text')!;
-    const paragraphText = paragraph.children!.find((node) => node.type === 'text')!;
-
-    expect(sliceOf(source, heading)).toBe('<h1 class="größe">Grüße äöü ß 😀</h1>');
-    expect(sliceOf(source, headingText)).toBe('Grüße äöü ß 😀');
-    expect(sliceOf(source, paragraph)).toBe(
-      '<p data-astro-edit-id="lead">Zweiter Absatz — mit Gedankenstrich</p>',
-    );
-    expect(sliceOf(source, paragraphText)).toBe('Zweiter Absatz — mit Gedankenstrich');
-  });
-
-  it('normalizes attribute positions too', async () => {
-    const { ast } = await parseAstroSource(source);
-    const heading = collect(ast as unknown as Node).find((node) => node.name === 'h1')!;
-    const attribute = heading.attributes![0]!;
-    expect(source.slice(attribute.position!.start.offset)).toMatch(/^class="größe"/u);
-  });
-
-  it('leaves ASCII-only sources untouched', async () => {
-    const ascii = '<main><h1>Hello</h1><p>World</p></main>';
-    const raw = await parse(ascii, { position: true });
-    const normalized = await parseAstroSource(ascii);
-    expect(JSON.stringify(normalized.ast)).toBe(JSON.stringify(raw.ast));
-  });
-
-  it('rejects offsets beyond the end of the source', () => {
-    expect(() => normalizeCompilerOffsets({ position: { start: { offset: 99 } } }, 'kurz')).toThrow(
-      /beyond the end of the source/u,
-    );
-  });
-});
+/** Parses an Astro source with positions whose offsets index the JavaScript string. */
+export async function parseAstroSource(source: string): Promise<ParseResult> {
+  const result = await parse(source, { position: true });
+  normalizeCompilerOffsets(result.ast, source);
+  return result;
+}
