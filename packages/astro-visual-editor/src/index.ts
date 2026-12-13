@@ -195,7 +195,11 @@ export default function astroVisualEditor(
         toolbar.on(SOURCE_DISCOVERY_EVENT, async (raw: unknown) => {
           let response: SourceDiscoveryResponse;
           try {
-            const request = parseSourceDiscoveryRequest(raw, options.maxRequestBytes);
+            const request = parseSourceDiscoveryRequest(
+              raw,
+              options.maxRequestBytes,
+              options.zeroStepTextLimit,
+            );
             response = canManageEditability
               ? await discoverSources(
                   projectRoot,

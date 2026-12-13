@@ -169,4 +169,18 @@ describe('normalizeOptions', () => {
       'seoFields contains an unknown or duplicate field: title',
     );
   });
+
+  it('validates the zero-step text limit, defaulting to 60', () => {
+    expect(normalizeOptions().zeroStepTextLimit).toBe(60);
+    expect(toClientConfig(normalizeOptions()).zeroStepTextLimit).toBe(60);
+    expect(normalizeOptions({ zeroStepTextLimit: 1 }).zeroStepTextLimit).toBe(1);
+    expect(toClientConfig(normalizeOptions({ zeroStepTextLimit: 500 })).zeroStepTextLimit).toBe(
+      500,
+    );
+    for (const invalid of [0, 501, 1.5, Number.NaN]) {
+      expect(() => normalizeOptions({ zeroStepTextLimit: invalid })).toThrow(
+        'zeroStepTextLimit must be an integer from 1 to 500.',
+      );
+    }
+  });
 });

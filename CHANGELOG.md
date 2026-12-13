@@ -18,6 +18,9 @@ The project follows [Semantic Versioning](https://semver.org/).
   claimed by several files is refused.
 - `seoFields` option: the SEO dialog offers only the listed fields; the server
   refuses a change to any other field. Default: all seven fields.
+- `zeroStepTextLimit` option: how many unresolved texts of one page the
+  automatic first pass resolves (default 60, from 1 to 500). The server
+  accepts a batch up to the same limit.
 
 ### Changed
 

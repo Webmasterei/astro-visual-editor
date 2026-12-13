@@ -141,6 +141,8 @@ export interface ClientEditorConfig {
   routeFieldEnabled: boolean;
   /** SEO fields the dialog offers; the others stay hidden and unchanged. */
   seoFields: SeoField[];
+  /** Texts sent in one zero-step discovery batch. */
+  zeroStepTextLimit: number;
   remoteWarning?: string;
 }
 

@@ -719,6 +719,7 @@ interface AstroVisualEditorOptions {
   seoFields?: Array<
     'title' | 'description' | 'keywords' | 'canonical' | 'ogTitle' | 'ogDescription' | 'robots'
   >; // all by default
+  zeroStepTextLimit?: number; // 60, from 1 to 500
 }
 ```
 
@@ -732,6 +733,11 @@ layout only renders some of them. The other fields are hidden and keep their
 value, and the server refuses a change to them with `SEO field <name> is not
 enabled by the seoFields option.` Without the option all seven fields stay
 available.
+
+`zeroStepTextLimit` sets how many unresolved texts of one page the automatic
+first pass sends to the server (default 60, from 1 to 500). Texts beyond the
+limit stay source-protected until they are confirmed in Editor Setup. A larger
+limit sends a larger request, which still has to fit `maxRequestBytes`.
 
 `allowUnsafeSourceText` permits raw markup insertion into literal Astro text
 nodes. It is an expert escape hatch and remains off by default. The normal mode

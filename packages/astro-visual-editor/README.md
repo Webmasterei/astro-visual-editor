@@ -395,6 +395,7 @@ interface AstroVisualEditorOptions {
   seoFields?: Array<
     'title' | 'description' | 'keywords' | 'canonical' | 'ogTitle' | 'ogDescription' | 'robots'
   >; // all by default
+  zeroStepTextLimit?: number; // 60, from 1 to 500
 }
 ```
 
@@ -404,6 +405,11 @@ fixtures and is not application navigation.
 `seoFields` limits the SEO dialog to the listed fields. The other fields are
 hidden and keep their value, and the server refuses a change to them. Without
 the option all seven fields stay available.
+
+`zeroStepTextLimit` sets how many unresolved texts of one page the automatic
+first pass sends to the server (default 60, from 1 to 500). Texts beyond the
+limit stay source-protected until they are confirmed in Editor Setup. A larger
+limit sends a larger request, which still has to fit `maxRequestBytes`.
 
 `allowUnsafeSourceText` and `allowRemoteDev` are expert escape hatches and are
 both disabled by default.

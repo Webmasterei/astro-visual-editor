@@ -117,6 +117,7 @@ const defaultConfig: ClientEditorConfig = {
   editabilityPolicyFile: 'astro-visual-editor.policy.json',
   routeFieldEnabled: false,
   seoFields: [...SEO_FIELDS],
+  zeroStepTextLimit: 60,
 };
 
 const emptyEditabilityPolicy: EditabilityPolicy = { version: 1, rules: [] };
@@ -994,7 +995,7 @@ export default defineToolbarApp({
           selector: '',
           text: '',
           batch: unresolved
-            .slice(0, 60)
+            .slice(0, config.zeroStepTextLimit)
             .map((item) => ({ selector: item.selector, text: item.text })),
         });
       }

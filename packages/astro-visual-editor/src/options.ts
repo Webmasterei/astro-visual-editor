@@ -50,6 +50,8 @@ export interface AstroVisualEditorOptions {
   routeField?: RouteFieldOption;
   /** SEO fields the dialog offers and the server accepts. Default: all seven. */
   seoFields?: SeoField[];
+  /** Texts resolved per zero-step pass on one page (1–500). Default 60. */
+  zeroStepTextLimit?: number;
 }
 
 export interface NormalizedOptions {
@@ -76,6 +78,7 @@ export interface NormalizedOptions {
   /** Undefined means the route-field preference is off. */
   routeField: RouteFieldOption | undefined;
   seoFields: SeoField[];
+  zeroStepTextLimit: number;
 }
 
 const defaultTemplates: SectionTemplate[] = [
@@ -169,6 +172,7 @@ const defaults: NormalizedOptions = {
   editabilityPolicyFile: 'astro-visual-editor.policy.json',
   routeField: undefined,
   seoFields: [...SEO_FIELDS],
+  zeroStepTextLimit: 60,
 };
 
 function positiveInteger(value: number | undefined, fallback: number): number {
@@ -272,6 +276,13 @@ function validateSeoFields(fields: SeoField[] | undefined): void {
   }
 }
 
+function validateZeroStepTextLimit(limit: number | undefined): void {
+  if (limit === undefined) return;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+    throw new Error('zeroStepTextLimit must be an integer from 1 to 500.');
+  }
+}
+
 export function normalizeOptions(options: AstroVisualEditorOptions = {}): NormalizedOptions {
   const normalized: NormalizedOptions = {
     enabled: options.enabled ?? defaults.enabled,
@@ -311,6 +322,7 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
         }
       : defaults.routeField,
     seoFields: Array.isArray(options.seoFields) ? [...options.seoFields] : [...defaults.seoFields],
+    zeroStepTextLimit: options.zeroStepTextLimit ?? defaults.zeroStepTextLimit,
   };
 
   validateSelectors('editableSelectors', normalized.editableSelectors);
@@ -323,6 +335,7 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
   validateLockedAreaMessages(normalized.lockedAreaMessages);
   validateRouteField(options.routeField);
   validateSeoFields(options.seoFields);
+  validateZeroStepTextLimit(options.zeroStepTextLimit);
   if (!['owner', 'editor'].includes(normalized.editabilityRole)) {
     throw new Error('editabilityRole must be owner or editor.');
   }
@@ -361,6 +374,7 @@ export function toClientConfig(
     editabilityPolicyFile: options.editabilityPolicyFile,
     routeFieldEnabled: options.routeField !== undefined,
     seoFields: options.seoFields,
+    zeroStepTextLimit: options.zeroStepTextLimit,
     remoteWarning,
   };
 }

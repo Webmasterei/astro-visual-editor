@@ -100,4 +100,21 @@ describe('toolbar protocol', () => {
       );
     }
   });
+
+  it('bounds a zero-step batch by the configured text limit', () => {
+    const batch = (size: number) => ({
+      clientId: 'client',
+      requestId: 'request',
+      route: '/',
+      selector: '',
+      text: '',
+      batch: Array.from({ length: size }, (_, index) => ({ selector: `p${index}`, text: 'x' })),
+    });
+    expect(parseSourceDiscoveryRequest(batch(60), 1_000_000).batch).toHaveLength(60);
+    expect(() => parseSourceDiscoveryRequest(batch(61), 1_000_000)).toThrow('runtime validation');
+    expect(parseSourceDiscoveryRequest(batch(120), 1_000_000, 120).batch).toHaveLength(120);
+    expect(() => parseSourceDiscoveryRequest(batch(121), 1_000_000, 120)).toThrow(
+      'runtime validation',
+    );
+  });
 });
