@@ -3,6 +3,7 @@ import {
   parseEditabilityPolicyChangeRequest,
   parseSaveRequest,
   parseSectionDiscoveryRequest,
+  parseSeoCapabilitiesRequest,
   parseSourceDiscoveryRequest,
 } from '../src/shared/protocol.js';
 
@@ -84,6 +85,36 @@ describe('toolbar protocol', () => {
     expect(parseSectionDiscoveryRequest(sections, 10_000)).toEqual(sections);
     expect(() => parseSectionDiscoveryRequest({ ...sections, itemCount: 1 }, 10_000)).toThrow(
       'validation',
+    );
+  });
+
+  it('accepts an optional route on SEO capability requests', () => {
+    const base = { clientId: 'client', requestId: 'request', filePath: 'src/pages/a.astro' };
+    expect(parseSeoCapabilitiesRequest(base)).toEqual(base);
+    expect(parseSeoCapabilitiesRequest({ ...base, route: '/guides/welcome/' }).route).toBe(
+      '/guides/welcome/',
+    );
+    for (const route of ['', 'guides/welcome', 42, `/${'a'.repeat(2_000)}`]) {
+      expect(() => parseSeoCapabilitiesRequest({ ...base, route })).toThrow(
+        'SEO capabilities request failed runtime validation.',
+      );
+    }
+  });
+
+  it('bounds a zero-step batch by the configured text limit', () => {
+    const batch = (size: number) => ({
+      clientId: 'client',
+      requestId: 'request',
+      route: '/',
+      selector: '',
+      text: '',
+      batch: Array.from({ length: size }, (_, index) => ({ selector: `p${index}`, text: 'x' })),
+    });
+    expect(parseSourceDiscoveryRequest(batch(60), 1_000_000).batch).toHaveLength(60);
+    expect(() => parseSourceDiscoveryRequest(batch(61), 1_000_000)).toThrow('runtime validation');
+    expect(parseSourceDiscoveryRequest(batch(120), 1_000_000, 120).batch).toHaveLength(120);
+    expect(() => parseSourceDiscoveryRequest(batch(121), 1_000_000, 120)).toThrow(
+      'runtime validation',
     );
   });
 });

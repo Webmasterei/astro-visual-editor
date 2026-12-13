@@ -4,7 +4,17 @@ import type {
   EditableFileExtension,
   LockedAreaMessage,
   SectionTemplate,
+  SeoField,
 } from './shared/types.js';
+import { SEO_FIELDS } from './shared/types.js';
+
+/** Maps a page route to the content file whose frontmatter or root key declares it. */
+export interface RouteFieldOption {
+  /** Frontmatter key (Markdown/MDX) or root key (JSON/YAML) holding the page route; dotted paths allowed. */
+  field: string;
+  /** Project-relative directories inside srcDir whose files own a route. */
+  directories: string[];
+}
 
 export interface AstroVisualEditorOptions {
   enabled?: boolean;
@@ -33,6 +43,26 @@ export interface AstroVisualEditorOptions {
   editabilityRole?: 'owner' | 'editor';
   /** Project-relative, Git-reviewable editability policy manifest. */
   editabilityPolicyFile?: string;
+  /**
+   * Opt-in: prefer the source file whose `field` equals the current route when
+   * a text has several exact candidates. The field path is kept. Off by default.
+   */
+  routeField?: RouteFieldOption;
+  /** SEO fields the dialog offers and the server accepts. Default: all seven. */
+  seoFields?: SeoField[];
+  /** Texts resolved per zero-step pass on one page (1–500). Default 60. */
+  zeroStepTextLimit?: number;
+  /**
+   * How a rendered text may match Markdown body source. `substring` (default)
+   * accepts any occurrence; `whole` only a complete paragraph, heading, list
+   * item, link text or emphasis span, never part of a word or sentence.
+   */
+  markdownBodyMatch?: 'substring' | 'whole';
+  /**
+   * Shows the Editor Setup button to a local owner, so ambiguous texts can be
+   * assigned to a source and saved as policy rules. Hidden by default.
+   */
+  showEditorSetup?: boolean;
 }
 
 export interface NormalizedOptions {
@@ -56,6 +86,12 @@ export interface NormalizedOptions {
   allowRemoteDev: boolean;
   editabilityRole: 'owner' | 'editor';
   editabilityPolicyFile: string;
+  /** Undefined means the route-field preference is off. */
+  routeField: RouteFieldOption | undefined;
+  seoFields: SeoField[];
+  zeroStepTextLimit: number;
+  markdownBodyMatch: 'substring' | 'whole';
+  showEditorSetup: boolean;
 }
 
 const defaultTemplates: SectionTemplate[] = [
@@ -147,6 +183,11 @@ const defaults: NormalizedOptions = {
   allowRemoteDev: false,
   editabilityRole: 'owner',
   editabilityPolicyFile: 'astro-visual-editor.policy.json',
+  routeField: undefined,
+  seoFields: [...SEO_FIELDS],
+  zeroStepTextLimit: 60,
+  markdownBodyMatch: 'substring',
+  showEditorSetup: false,
 };
 
 function positiveInteger(value: number | undefined, fallback: number): number {
@@ -217,6 +258,46 @@ function validateDemoPages(pages: DemoPage[]): void {
   }
 }
 
+function validateRouteField(option: RouteFieldOption | undefined): void {
+  if (!option) return;
+  if (typeof option.field !== 'string' || !option.field.trim() || /[\0\r\n]/u.test(option.field)) {
+    throw new Error('routeField.field must be a non-empty key.');
+  }
+  const directories = option.directories;
+  const unsafe = (directory: unknown): boolean =>
+    typeof directory !== 'string' ||
+    !directory.trim() ||
+    /[\0\r\n]/u.test(directory) ||
+    directory.startsWith('/') ||
+    directory.startsWith('\\') ||
+    /^[A-Za-z]:/u.test(directory) ||
+    directory.split(/[\\/]/u).includes('..');
+  if (!Array.isArray(directories) || directories.length === 0 || directories.some(unsafe)) {
+    throw new Error('routeField.directories must list project-relative directories.');
+  }
+}
+
+function validateSeoFields(fields: SeoField[] | undefined): void {
+  if (fields === undefined) return;
+  if (!Array.isArray(fields) || fields.length === 0) {
+    throw new Error('seoFields must list at least one SEO field.');
+  }
+  const seen = new Set<SeoField>();
+  for (const field of fields) {
+    if (!SEO_FIELDS.includes(field) || seen.has(field)) {
+      throw new Error(`seoFields contains an unknown or duplicate field: ${String(field)}`);
+    }
+    seen.add(field);
+  }
+}
+
+function validateZeroStepTextLimit(limit: number | undefined): void {
+  if (limit === undefined) return;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+    throw new Error('zeroStepTextLimit must be an integer from 1 to 500.');
+  }
+}
+
 export function normalizeOptions(options: AstroVisualEditorOptions = {}): NormalizedOptions {
   const normalized: NormalizedOptions = {
     enabled: options.enabled ?? defaults.enabled,
@@ -247,6 +328,18 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
     allowRemoteDev: options.allowRemoteDev ?? defaults.allowRemoteDev,
     editabilityRole: options.editabilityRole ?? defaults.editabilityRole,
     editabilityPolicyFile: options.editabilityPolicyFile ?? defaults.editabilityPolicyFile,
+    routeField: options.routeField
+      ? {
+          field: options.routeField.field,
+          directories: Array.isArray(options.routeField.directories)
+            ? [...options.routeField.directories]
+            : [],
+        }
+      : defaults.routeField,
+    seoFields: Array.isArray(options.seoFields) ? [...options.seoFields] : [...defaults.seoFields],
+    zeroStepTextLimit: options.zeroStepTextLimit ?? defaults.zeroStepTextLimit,
+    markdownBodyMatch: options.markdownBodyMatch ?? defaults.markdownBodyMatch,
+    showEditorSetup: options.showEditorSetup === true,
   };
 
   validateSelectors('editableSelectors', normalized.editableSelectors);
@@ -257,6 +350,12 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
   validateTemplates(normalized.sectionTemplates);
   validateDemoPages(normalized.demoPages);
   validateLockedAreaMessages(normalized.lockedAreaMessages);
+  validateRouteField(options.routeField);
+  validateSeoFields(options.seoFields);
+  validateZeroStepTextLimit(options.zeroStepTextLimit);
+  if (!['substring', 'whole'].includes(normalized.markdownBodyMatch)) {
+    throw new Error('markdownBodyMatch must be substring or whole.');
+  }
   if (!['owner', 'editor'].includes(normalized.editabilityRole)) {
     throw new Error('editabilityRole must be owner or editor.');
   }
@@ -293,6 +392,10 @@ export function toClientConfig(
     writeEnabled,
     canManageEditability,
     editabilityPolicyFile: options.editabilityPolicyFile,
+    routeFieldEnabled: options.routeField !== undefined,
+    seoFields: options.seoFields,
+    zeroStepTextLimit: options.zeroStepTextLimit,
+    showEditorSetup: options.showEditorSetup,
     remoteWarning,
   };
 }

@@ -11,4 +11,16 @@ const caseStudies = defineCollection({
   }),
 });
 
-export const collections = { caseStudies };
+// Entries declare their own route; the options demo profile maps routes to
+// files through this field (routeField).
+const guides = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/guides' }),
+  schema: z.object({
+    route: z.string(),
+    eyebrow: z.string(),
+    title: z.string(),
+    description: z.string(),
+  }),
+});
+
+export const collections = { caseStudies, guides };

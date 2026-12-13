@@ -14,6 +14,7 @@ import { renderFileDiffPanel, renderHistoryPanel } from './client/review-panels.
 import {
   regionIdFor,
   registerInferredSource,
+  selectAutomaticCandidate,
   selectorFor,
   sourceFileFor,
   sourceResolutionFor,
@@ -79,6 +80,7 @@ import type {
   SectionRegionRule,
   TextEditorChange,
 } from './shared/types.js';
+import { SEO_FIELDS } from './shared/types.js';
 
 type EditorMode = 'text' | 'sections' | 'seo' | 'review' | 'setup';
 type MessageKind = 'error' | 'success' | 'warning';
@@ -113,6 +115,10 @@ const defaultConfig: ClientEditorConfig = {
   writeEnabled: false,
   canManageEditability: false,
   editabilityPolicyFile: 'astro-visual-editor.policy.json',
+  routeFieldEnabled: false,
+  seoFields: [...SEO_FIELDS],
+  zeroStepTextLimit: 60,
+  showEditorSetup: false,
 };
 
 const emptyEditabilityPolicy: EditabilityPolicy = { version: 1, rules: [] };
@@ -281,16 +287,6 @@ function changedTextDescription(before: string, after: string): string {
   if (removed || added) return `Changed ${quoted(removed)} to ${quoted(added)}`;
   return `Changed visible text to ${quoted(after)}`;
 }
-
-const seoFieldOrder: SeoField[] = [
-  'title',
-  'description',
-  'keywords',
-  'canonical',
-  'ogTitle',
-  'ogDescription',
-  'robots',
-];
 
 const seoLabels: Record<SeoField, string> = {
   title: 'page title',
@@ -1000,7 +996,7 @@ export default defineToolbarApp({
           selector: '',
           text: '',
           batch: unresolved
-            .slice(0, 60)
+            .slice(0, config.zeroStepTextLimit)
             .map((item) => ({ selector: item.selector, text: item.text })),
         });
       }
@@ -3503,7 +3499,7 @@ export default defineToolbarApp({
       const rendered = seoValues();
       if (!seoCapabilities) return rendered;
       const baseline = {} as SeoValues;
-      for (const field of seoFieldOrder) {
+      for (const field of SEO_FIELDS) {
         const capability = seoCapabilities[field];
         baseline[field] = capability.editable ? capability.value : rendered[field];
       }
@@ -3526,6 +3522,11 @@ export default defineToolbarApp({
       note.textContent = text;
     }
 
+    /** Fields outside the seoFields option are hidden and never changed. */
+    function seoFieldOffered(field: SeoField): boolean {
+      return (config.seoFields ?? SEO_FIELDS).includes(field);
+    }
+
     /** Locks the form while the server reports which fields this file can save. */
     function renderSeoCapabilities(pending: boolean): void {
       const queueButton = seoDialog.querySelector<HTMLButtonElement>('.queue-seo')!;
@@ -3535,9 +3536,10 @@ export default defineToolbarApp({
       // A queued change already holds the values the editor is showing. Only
       // seed the form from the source when nothing is queued for this file.
       const values = queued?.kind === 'seo' ? queued.after : seoBaseline(filePath);
-      for (const field of seoFieldOrder) {
+      for (const field of SEO_FIELDS) {
         const input = seoInput(field);
         if (!input) continue;
+        if (input.parentElement) input.parentElement.hidden = !seoFieldOffered(field);
         const capability = seoCapabilities?.[field];
         input.disabled = pending || capability?.editable === false;
         if (!pending && capability) input.value = values[field];
@@ -3549,15 +3551,25 @@ export default defineToolbarApp({
       const status = seoDialog.querySelector<HTMLElement>('.seo-status')!;
       status.textContent = pending
         ? 'Checking which page settings this file can save…'
-        : seoCapabilities && seoFieldOrder.some((field) => !seoCapabilities?.[field].editable)
+        : seoCapabilities &&
+            SEO_FIELDS.some((field) => seoFieldOffered(field) && !seoCapabilities?.[field].editable)
           ? 'Greyed-out settings have no editable value in this file. Everything else saves normally.'
           : '';
     }
 
     function openSeo(): void {
-      const filePath =
-        document.querySelector<HTMLElement>('[data-astro-edit-seo-file]')?.dataset
-          .astroEditSeoFile ?? sourceFileFor(document.documentElement, config, editabilityPolicy);
+      const annotatedFile = document.querySelector<HTMLElement>('[data-astro-edit-seo-file]')
+        ?.dataset.astroEditSeoFile;
+      const resolution = annotatedFile
+        ? undefined
+        : sourceResolutionFor(document.documentElement, config, editabilityPolicy);
+      const filePath = annotatedFile ?? resolution!.filePath;
+      // Only an unproven route guess may be replaced by the file that declares
+      // the route through the routeField option.
+      const route =
+        config.routeFieldEnabled && resolution?.kind === 'fallback'
+          ? window.location.pathname
+          : undefined;
       const current = queue.get(`seo:${filePath}`);
       const values = current?.kind === 'seo' ? current.after : seoValues();
       seoDialog.querySelector<HTMLElement>('.dialog-file')!.textContent = filePath;
@@ -3569,7 +3581,12 @@ export default defineToolbarApp({
       const requestId = crypto.randomUUID();
       seoCapabilitiesRequestId = requestId;
       renderSeoCapabilities(true);
-      server.send(SEO_CAPABILITIES_EVENT, { clientId, requestId, filePath });
+      server.send(SEO_CAPABILITIES_EVENT, {
+        clientId,
+        requestId,
+        filePath,
+        ...(route ? { route } : {}),
+      });
       // An older or unreachable server must not leave the form locked.
       window.setTimeout(() => {
         if (seoCapabilitiesRequestId !== requestId) return;
@@ -3577,16 +3594,17 @@ export default defineToolbarApp({
         renderSeoCapabilities(false);
       }, 3_000);
       seoDialog.showModal();
-      seoDialog.querySelector<HTMLInputElement>('[name="title"]')?.focus();
+      const firstOffered = SEO_FIELDS.find(seoFieldOffered);
+      if (firstOffered) seoInput(firstOffered)?.focus();
     }
 
     function queueSeo(): void {
       const filePath = seoDialog.querySelector<HTMLElement>('.dialog-file')!.textContent!;
       const before = seoBaseline(filePath);
       const after = {} as SeoValues;
-      for (const field of seoFieldOrder) {
+      for (const field of SEO_FIELDS) {
         after[field] =
-          seoCapabilities?.[field].editable === false
+          !seoFieldOffered(field) || seoCapabilities?.[field].editable === false
             ? before[field]
             : (seoInput(field)?.value.trim() ?? '');
       }
@@ -4229,7 +4247,7 @@ export default defineToolbarApp({
       configConfirmed = true;
       renderDemoSurfaces();
       sessionStorage.setItem(SESSION_CONFIG, JSON.stringify(next));
-      setupButton.hidden = true;
+      setupButton.hidden = !(config.showEditorSetup && config.canManageEditability);
       try {
         for (const selector of [
           ...config.editableSelectors,
@@ -4342,7 +4360,7 @@ export default defineToolbarApp({
         editabilityPolicyHash = response.policyHash;
         applySectionRegionPolicy(editabilityPolicy);
         config.canManageEditability = response.canManage ?? config.canManageEditability;
-        setupButton.hidden = true;
+        setupButton.hidden = !(config.showEditorSetup && config.canManageEditability);
         if (mode === 'setup') showMessage('Editability policy loaded from the project.', 'success');
         setupSectionControls();
         setupTextBoundaries();
@@ -4411,10 +4429,11 @@ export default defineToolbarApp({
         if (!response.success || !response.results) return;
         let registered = 0;
         for (const entry of response.results) {
-          // Only a single occurrence in the whole source tree is safe to
-          // accept without asking; anything else keeps the confirm flow.
-          if (entry.candidates.length !== 1) continue;
-          const candidate = entry.candidates[0]!;
+          // Only a single occurrence in the whole source tree (or the single
+          // one in the route's own file, with routeField) is safe to accept
+          // without asking; anything else keeps the confirm flow.
+          const candidate = selectAutomaticCandidate(entry.candidates);
+          if (!candidate) continue;
           registerInferredSource(window.location.pathname, entry.selector, {
             filePath: candidate.filePath,
             sourcePath: candidate.sourcePath,
@@ -4451,6 +4470,12 @@ export default defineToolbarApp({
       if (response.clientId !== clientId || response.requestId !== seoCapabilitiesRequestId) return;
       seoCapabilitiesRequestId = undefined;
       seoCapabilities = response.success ? response.fields : undefined;
+      // The server may answer for the route's own file (routeField); the form
+      // and queueSeo() then read and write that file.
+      const fileLabel = seoDialog.querySelector<HTMLElement>('.dialog-file')!;
+      if (response.success && response.filePath && response.filePath !== fileLabel.textContent) {
+        fileLabel.textContent = response.filePath;
+      }
       renderSeoCapabilities(false);
       if (!response.success) {
         showMessage(

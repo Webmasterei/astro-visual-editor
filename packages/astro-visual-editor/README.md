@@ -234,6 +234,47 @@ visualEditor({
 });
 ```
 
+### Route field preference
+
+Content Collections often declare a page's public route in each entry's
+frontmatter instead of its file name. `routeField` reads that field and, when a
+rendered text has several exact candidates, prefers the single candidate in
+the file that declares the current route. The field path (for example
+`frontmatter.eyebrow`) is kept, so frontmatter values stay editable:
+
+```js
+visualEditor({
+  routeField: {
+    field: 'route', // frontmatter key, or root key of a JSON/YAML file; dotted paths allowed
+    directories: ['src/content/guides'], // project-relative, inside srcDir
+  },
+});
+```
+
+The option is off by default and changes nothing until it is set. Unlike
+`fileMappings`, it does not mark every element on the route as proven; it only
+breaks a tie between exact candidates. Routes are compared after decoding
+percent-encoding and ignoring a trailing slash.
+
+Problems are reported in the dev-server log and never resolved by guessing:
+
+- A file in one of the directories without a non-empty string at `field` is
+  listed as a warning.
+- A route claimed by two or more files is an error; that route gets no
+  preference at all.
+- A directory outside `srcDir` or missing on disk is skipped with a warning.
+
+The SEO dialog follows the same field. On a page without
+`data-astro-edit-seo-file` and without a proven route mapping, it edits the
+SEO frontmatter of the file that declares the route instead of guessing
+`src/pages/<route>.astro`. A route claimed by two files is refused with
+`Route … is claimed by …`.
+
+Accepted trade-off: with `routeField`, a text that also appears in another
+file (a shared component, a data file) is attributed to the route's own file
+when it appears there exactly once. Save-time validation still re-reads and
+re-verifies the chosen file before every write.
+
 ## Direct canvas locks
 
 Ordinary editing has no separate permission setup screen. Hierarchy colours
@@ -350,11 +391,39 @@ interface AstroVisualEditorOptions {
   allowRemoteDev?: boolean;
   editabilityRole?: 'owner' | 'editor';
   editabilityPolicyFile?: string;
+  routeField?: { field: string; directories: string[] }; // off by default
+  seoFields?: Array<
+    'title' | 'description' | 'keywords' | 'canonical' | 'ogTitle' | 'ogDescription' | 'robots'
+  >; // all by default
+  zeroStepTextLimit?: number; // 60, from 1 to 500
+  markdownBodyMatch?: 'substring' | 'whole'; // substring by default
+  showEditorSetup?: boolean; // false
 }
 ```
 
 `demoPages` is an optional local-demo route switcher. It is intended for test
 fixtures and is not application navigation.
+
+`seoFields` limits the SEO dialog to the listed fields. The other fields are
+hidden and keep their value, and the server refuses a change to them. Without
+the option all seven fields stay available.
+
+`zeroStepTextLimit` sets how many unresolved texts of one page the automatic
+first pass sends to the server (default 60, from 1 to 500). Texts beyond the
+limit stay source-protected until they are confirmed in Editor Setup. A larger
+limit sends a larger request, which still has to fit `maxRequestBytes`.
+
+`markdownBodyMatch: 'whole'` lets a rendered text match Markdown body source
+only as a complete value: a heading, a list item, a quote line, a paragraph
+line between blank lines, a link text or a complete emphasis or code span. A
+short label rendered from code (a breadcrumb such as "Start") then no longer
+maps into a longer word or sentence of an unrelated Markdown file. The default
+`substring` keeps the previous behaviour.
+
+`showEditorSetup: true` shows the Editor Setup button again for a local owner
+(`editabilityRole: 'owner'` on a loopback dev server). There, source-protected
+texts can be searched and assigned to one of their candidates; the choice is
+saved as a rule in `editabilityPolicyFile`. Off by default, as before.
 
 `allowUnsafeSourceText` and `allowRemoteDev` are expert escape hatches and are
 both disabled by default.

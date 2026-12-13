@@ -62,6 +62,12 @@ import type {
 import { EditabilityPolicyManager } from './server/editability-policy.js';
 import { TransactionManager } from './server/transaction-manager.js';
 import { discoverSectionRegions, discoverSources } from './server/source-discovery.js';
+import {
+  buildRouteFileIndex,
+  describeRouteFileProblems,
+  resolveSeoFilePath,
+  type RouteFileIndex,
+} from './server/route-files.js';
 
 export type { AstroVisualEditorOptions } from './options.js';
 export type { EditorChange, SectionTemplate, SeoValues } from './shared/types.js';
@@ -93,6 +99,9 @@ export default function astroVisualEditor(
   let sourceRoot = resolve(process.cwd(), 'src');
   let transactionManager: TransactionManager | undefined;
   let editabilityPolicyManager: EditabilityPolicyManager | undefined;
+  // Route-field problems are reported once per dev-server process, not on
+  // every search, so the log stays readable while nothing is dropped silently.
+  const reportedRouteProblems = new Set<string>();
 
   return {
     name: 'astro-visual-editor',
@@ -127,6 +136,31 @@ export default function astroVisualEditor(
         editabilityPolicyManager ??= new EditabilityPolicyManager(projectRoot, options, sourceRoot);
         const manager = transactionManager;
         const policyManager = editabilityPolicyManager;
+        const routeField = options.routeField;
+        // Rebuilt for every search, so an edited or added route field is seen
+        // immediately. A failed build never blocks a search: it runs without
+        // the route preference and the failure is logged.
+        const loadRouteIndex = async (): Promise<RouteFileIndex | undefined> => {
+          if (!routeField) return undefined;
+          const report = (level: 'warn' | 'error', message: string): void => {
+            if (reportedRouteProblems.has(message)) return;
+            reportedRouteProblems.add(message);
+            if (level === 'error') logger.error(message);
+            else logger.warn(message);
+          };
+          try {
+            const index = await buildRouteFileIndex(projectRoot, sourceRoot, options);
+            for (const problem of describeRouteFileProblems(index, routeField.field)) {
+              report(problem.level, problem.message);
+            }
+            return index;
+          } catch (error) {
+            const detail = error instanceof Error ? error.message : String(error);
+            report('warn', `Route field index failed: ${detail}`);
+            return undefined;
+          }
+        };
+        if (routeField && canManageEditability) void loadRouteIndex();
         const sendConfig = () =>
           toolbar.send(
             CONFIG_EVENT,
@@ -161,9 +195,19 @@ export default function astroVisualEditor(
         toolbar.on(SOURCE_DISCOVERY_EVENT, async (raw: unknown) => {
           let response: SourceDiscoveryResponse;
           try {
-            const request = parseSourceDiscoveryRequest(raw, options.maxRequestBytes);
+            const request = parseSourceDiscoveryRequest(
+              raw,
+              options.maxRequestBytes,
+              options.zeroStepTextLimit,
+            );
             response = canManageEditability
-              ? await discoverSources(projectRoot, sourceRoot, request, options)
+              ? await discoverSources(
+                  projectRoot,
+                  sourceRoot,
+                  request,
+                  options,
+                  await loadRouteIndex(),
+                )
               : {
                   clientId: request.clientId,
                   requestId: request.requestId,
@@ -245,7 +289,23 @@ export default function astroVisualEditor(
         toolbar.on(SEO_CAPABILITIES_EVENT, async (raw: unknown) => {
           let response: SeoCapabilitiesResponse;
           try {
-            response = await manager.seoCapabilities(parseSeoCapabilitiesRequest(raw));
+            const request = parseSeoCapabilitiesRequest(raw);
+            // With routeField, a page without its own route file edits the SEO
+            // fields of the content file that declares the route.
+            const index = request.route ? await loadRouteIndex() : undefined;
+            const target = index
+              ? resolveSeoFilePath(index, request.route!, request.filePath)
+              : { filePath: request.filePath };
+            response =
+              'error' in target
+                ? {
+                    clientId: request.clientId,
+                    requestId: request.requestId,
+                    success: false,
+                    filePath: request.filePath,
+                    error: target.error,
+                  }
+                : await manager.seoCapabilities({ ...request, filePath: target.filePath });
           } catch (error) {
             const candidate = raw as { clientId?: unknown; requestId?: unknown };
             response = {

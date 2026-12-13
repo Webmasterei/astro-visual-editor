@@ -4,7 +4,39 @@ All notable changes to this project will be documented here.
 
 The project follows [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.1.0-beta.7.wp.1 - 2026-12-12
+
+Fork release based on 0.1.0-beta.7. Distributed as a tarball attached to a
+GitHub release of this fork, not published to npm. Every new option is off by
+default; without them the package behaves like 0.1.0-beta.7 plus the UTF-8
+offset fix.
+
+### Added
+
+- `routeField` option (opt-in): when a rendered text has several exact source
+  candidates, prefer the single one in the content file whose frontmatter (or
+  JSON/YAML root) field declares the current route, and keep its field path.
+  Missing fields, routes claimed by several files and skipped directories are
+  reported in the dev-server log; a duplicated route gets no preference.
+- With `routeField`, the SEO dialog of a page without an SEO annotation or a
+  proven route mapping edits the file that declares the route. A route
+  claimed by several files is refused.
+- `seoFields` option: the SEO dialog offers only the listed fields; the server
+  refuses a change to any other field. Default: all seven fields.
+- `zeroStepTextLimit` option: how many unresolved texts of one page the
+  automatic first pass resolves (default 60, from 1 to 500). The server
+  accepts a batch up to the same limit.
+- `markdownBodyMatch` option: with `'whole'`, Markdown body text matches only
+  as a complete heading, list item, paragraph line, link text or emphasis
+  span, never inside a word or sentence. Default `'substring'` is unchanged.
+- `showEditorSetup` option: shows the Editor Setup button to a local owner, so
+  source-protected texts can be assigned to a candidate and saved as policy
+  rules. Hidden by default, as before.
+
+### Changed
+
+- The list of SEO fields is defined once (`SEO_FIELDS`) instead of three
+  copies in the protocol, the Astro adapter and the toolbar.
 
 ### Fixed
 

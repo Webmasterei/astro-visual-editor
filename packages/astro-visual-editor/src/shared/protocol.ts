@@ -13,16 +13,7 @@ import type {
   SourceDiscoveryRequest,
   SectionDiscoveryRequest,
 } from './types.js';
-
-const seoFields = [
-  'title',
-  'description',
-  'keywords',
-  'canonical',
-  'ogTitle',
-  'ogDescription',
-  'robots',
-] as const;
+import { SEO_FIELDS } from './types.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -35,7 +26,7 @@ function isString(value: unknown, max = 100_000): value is string {
 function isSeoValues(value: unknown): value is SeoValues {
   return (
     isRecord(value) &&
-    seoFields.every((field) => typeof value[field] === 'string' && value[field].length <= 100_000)
+    SEO_FIELDS.every((field) => typeof value[field] === 'string' && value[field].length <= 100_000)
   );
 }
 
@@ -151,6 +142,7 @@ export function parseEditabilityPolicyRequest(value: unknown): EditabilityPolicy
 export function parseSourceDiscoveryRequest(
   value: unknown,
   maxRequestBytes: number,
+  maxBatchEntries = 60,
 ): SourceDiscoveryRequest {
   let bytes = Number.POSITIVE_INFINITY;
   try {
@@ -175,7 +167,7 @@ export function parseSourceDiscoveryRequest(
         typeof value.text !== 'string' ||
         !Array.isArray(value.batch) ||
         value.batch.length === 0 ||
-        value.batch.length > 60 ||
+        value.batch.length > maxBatchEntries ||
         value.batch.some(
           (entry) => !isRecord(entry) || !isString(entry.selector, 2_000) || !isString(entry.text),
         ))) ||
@@ -191,7 +183,8 @@ export function parseSeoCapabilitiesRequest(value: unknown): SeoCapabilitiesRequ
     !isRecord(value) ||
     !isString(value.clientId, 200) ||
     !isString(value.requestId, 200) ||
-    !isString(value.filePath, 4_096)
+    !isString(value.filePath, 4_096) ||
+    (value.route !== undefined && (!isString(value.route, 2_000) || !value.route.startsWith('/')))
   ) {
     throw new Error('SEO capabilities request failed runtime validation.');
   }

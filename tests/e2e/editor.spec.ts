@@ -1398,3 +1398,9 @@ test('keeps one queued entry per element across structural renumbering', async (
     await writeFile(plainSource, original);
   }
 });
+
+test('keeps Editor Setup hidden without the showEditorSetup option', async ({ page }) => {
+  const { workbench } = await enableEditor(page);
+  await expect(workbench.getByRole('tab', { name: 'Page' })).toBeVisible();
+  await expect(workbench.locator('.setup-toggle')).toBeHidden();
+});

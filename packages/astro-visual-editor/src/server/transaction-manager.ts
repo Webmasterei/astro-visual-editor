@@ -13,6 +13,7 @@ import type {
   SaveResponse,
   SeoCapabilitiesRequest,
   SeoCapabilitiesResponse,
+  SeoField,
   SessionRestoreResponse,
 } from '../shared/types.js';
 import { applyChangeWithAdapter, describeSeoCapabilitiesWithAdapter } from './adapters/index.js';
@@ -438,16 +439,21 @@ export class TransactionManager {
         request.filePath,
         this.options,
       );
-      return {
-        ...base,
-        success: true,
-        filePath: request.filePath,
-        fields: await describeSeoCapabilitiesWithAdapter(
-          snapshot.source,
-          snapshot.extension,
-          snapshot.displayPath,
-        ),
-      };
+      const fields = await describeSeoCapabilitiesWithAdapter(
+        snapshot.source,
+        snapshot.extension,
+        snapshot.displayPath,
+      );
+      // Fields outside the seoFields option keep their value but are never offered.
+      for (const field of Object.keys(fields) as SeoField[]) {
+        if (this.options.seoFields.includes(field)) continue;
+        fields[field] = {
+          editable: false,
+          value: fields[field].value,
+          reason: 'Not enabled by the seoFields option.',
+        };
+      }
+      return { ...base, success: true, filePath: request.filePath, fields };
     } catch (error) {
       return {
         ...base,

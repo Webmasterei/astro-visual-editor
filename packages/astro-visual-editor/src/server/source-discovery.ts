@@ -5,6 +5,7 @@ import { parseAstroSource as parseAstro } from './adapters/astro-parse.js';
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { parseDocument } from 'yaml';
 import type { NormalizedOptions } from '../options.js';
+import { findRouteFile, type RouteFileIndex } from './route-files.js';
 import type {
   SourceCandidate,
   SourceCandidateFormat,
@@ -261,7 +262,48 @@ function yamlMatches(source: string, text: string, prefix = ''): Match[] {
   }));
 }
 
-function markdownMatches(source: string, text: string, allowBody: boolean): Match[] {
+const blockPrefix = /^[ \t]*(?:(?:#{1,6}|>|[-*+]|\d{1,9}[.)])[ \t]+)*$/u;
+
+function lineBounds(body: string, start: number, end: number): { line: number; lineEnd: number } {
+  const line = body.lastIndexOf('\n', start - 1) + 1;
+  const newline = body.indexOf('\n', end);
+  return { line, lineEnd: newline === -1 ? body.length : newline };
+}
+
+function isBlankLine(body: string, from: number, to: number): boolean {
+  return /^[ \t\r]*$/u.test(body.slice(from, to));
+}
+
+/**
+ * True when body[start, end) is a whole Markdown value: a complete heading,
+ * list item, quote line or stand-alone paragraph line, a link text, or a
+ * complete emphasis or code span. Never a part of a word or a sentence.
+ */
+function isWholeMarkdownValue(body: string, start: number, end: number): boolean {
+  const { line, lineEnd } = lineBounds(body, start, end);
+  const before = body.slice(line, start);
+  const after = body.slice(end, lineEnd).replace(/\r$/u, '');
+  if (before.endsWith('[') && after.startsWith(']')) return true;
+  const delimiter = before.match(/([*_`~]+)$/u)?.[1];
+  if (delimiter && after.startsWith(delimiter)) return true;
+  if (!blockPrefix.test(before) || !/^[ \t]*#*[ \t]*$/u.test(after)) return false;
+  if (before.trim()) return true;
+  // A plain line is a whole paragraph only between blank lines.
+  const previousStart = body.lastIndexOf('\n', line - 2) + 1;
+  const previousBlank = line === 0 || isBlankLine(body, previousStart, line - 1);
+  const nextEnd = body.indexOf('\n', lineEnd + 1);
+  const nextBlank =
+    lineEnd >= body.length ||
+    isBlankLine(body, lineEnd + 1, nextEnd === -1 ? body.length : nextEnd);
+  return previousBlank && nextBlank;
+}
+
+function markdownMatches(
+  source: string,
+  text: string,
+  allowBody: boolean,
+  wholeValues = false,
+): Match[] {
   const frontmatter = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u);
   const matches: Match[] = [];
   if (frontmatter?.[1]) {
@@ -282,6 +324,10 @@ function markdownMatches(source: string, text: string, allowBody: boolean): Matc
   while (cursor <= body.length) {
     const found = body.indexOf(text, cursor);
     if (found === -1) break;
+    if (wholeValues && !isWholeMarkdownValue(body, found, found + text.length)) {
+      cursor = found + Math.max(1, text.length);
+      continue;
+    }
     const absolute = bodyStart + found;
     matches.push({
       sourcePath: `markdown:body:${absolute}`,
@@ -293,7 +339,8 @@ function markdownMatches(source: string, text: string, allowBody: boolean): Matc
   return matches;
 }
 
-async function sourceFiles(
+/** Lists editable source files below `sourceRoot`, bounded to MAX_DISCOVERY_FILES. */
+export async function sourceFiles(
   sourceRoot: string,
   options: NormalizedOptions,
 ): Promise<{ files: string[]; truncated: boolean }> {
@@ -326,7 +373,7 @@ async function sourceFiles(
   return { files, truncated };
 }
 
-function displayPath(projectRoot: string, fullPath: string): string {
+export function displayPath(projectRoot: string, fullPath: string): string {
   return relative(projectRoot, fullPath).split(sep).join('/');
 }
 
@@ -356,10 +403,12 @@ export async function discoverSources(
   sourceRoot: string,
   request: SourceDiscoveryRequest,
   options: NormalizedOptions,
+  routeIndex?: RouteFileIndex,
 ): Promise<SourceDiscoveryResponse> {
   try {
     const listing = await sourceFiles(sourceRoot, options);
     const routeFiles = likelyRouteFiles(request.route);
+    const routeFieldFile = routeIndex ? findRouteFile(routeIndex, request.route) : undefined;
     // Batch mode resolves every entry in one pass over the source tree, so
     // zero-step resolution of a whole page costs a single scan.
     const queries = request.batch?.length
@@ -381,18 +430,25 @@ export async function discoverSources(
         else if (extension === '.yaml' || extension === '.yml')
           matches = yamlMatches(source, query.text);
         else if (extension === '.md' || extension === '.mdx')
-          matches = markdownMatches(source, query.text, extension === '.md');
+          matches = markdownMatches(
+            source,
+            query.text,
+            extension === '.md',
+            options.markdownBodyMatch === 'whole',
+          );
         for (const match of matches) {
           const hinted = request.hintedFilePath === filePath;
           const routeOwned = routeFiles.has(filePath);
+          const routeFieldMatch = routeFieldFile === filePath;
           perQuery.get(query.selector)!.push({
             id: idFor(filePath, match.sourcePath, match.line),
             filePath,
             sourcePath: match.sourcePath,
             format: formatFor(extension),
             line: match.line,
-            confidence: hinted || routeOwned ? 'exact' : 'likely',
-            reason: `${match.reason}${hinted ? ' Matches the current source hint.' : routeOwned ? ' Matches the current route.' : ''}`,
+            confidence: hinted || routeOwned || routeFieldMatch ? 'exact' : 'likely',
+            reason: `${match.reason}${hinted ? ' Matches the current source hint.' : routeOwned ? ' Matches the current route.' : ''}${routeFieldMatch ? ' Matches the route field of this page.' : ''}`,
+            ...(routeFieldMatch ? { routeFieldMatch: true } : {}),
           });
         }
       }

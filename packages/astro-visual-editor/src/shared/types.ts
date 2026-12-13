@@ -73,6 +73,17 @@ export interface TextEditorChange extends BaseEditorChange {
 export type SeoField =
   'title' | 'description' | 'keywords' | 'canonical' | 'ogTitle' | 'ogDescription' | 'robots';
 
+/** Every SEO field the editor knows, in the order the dialog shows them. */
+export const SEO_FIELDS: readonly SeoField[] = [
+  'title',
+  'description',
+  'keywords',
+  'canonical',
+  'ogTitle',
+  'ogDescription',
+  'robots',
+];
+
 export type SeoValues = Record<SeoField, string>;
 
 export interface SeoEditorChange extends BaseEditorChange {
@@ -126,6 +137,14 @@ export interface ClientEditorConfig {
   writeEnabled: boolean;
   canManageEditability: boolean;
   editabilityPolicyFile: string;
+  /** True when the routeField option prefers the route's own source file. */
+  routeFieldEnabled: boolean;
+  /** SEO fields the dialog offers; the others stay hidden and unchanged. */
+  seoFields: SeoField[];
+  /** Texts sent in one zero-step discovery batch. */
+  zeroStepTextLimit: number;
+  /** Shows the Editor Setup button when the user may also manage editability. */
+  showEditorSetup: boolean;
   remoteWarning?: string;
 }
 
@@ -270,6 +289,8 @@ export interface SourceCandidate {
   line: number;
   confidence: 'exact' | 'likely';
   reason: string;
+  /** Set when the routeField option assigns the current route to this file. */
+  routeFieldMatch?: boolean;
 }
 
 export interface SourceDiscoveryResponse extends ClientMessage {
@@ -295,6 +316,8 @@ export interface SeoFieldCapability {
 export interface SeoCapabilitiesRequest extends ClientMessage {
   requestId: string;
   filePath: string;
+  /** Sent only with the routeField option: the server may answer for the route's own file. */
+  route?: string;
 }
 
 export interface SeoCapabilitiesResponse extends ClientMessage {

@@ -113,4 +113,88 @@ describe('normalizeOptions', () => {
       }),
     ).toThrow('invalid route');
   });
+
+  it('validates and copies the opt-in routeField option', () => {
+    expect(normalizeOptions().routeField).toBeUndefined();
+    expect(toClientConfig(normalizeOptions()).routeFieldEnabled).toBe(false);
+
+    const directories = ['src/content/guides'];
+    const options = normalizeOptions({ routeField: { field: 'route', directories } });
+    expect(options.routeField).toEqual({ field: 'route', directories: ['src/content/guides'] });
+    directories.push('src/other');
+    expect(options.routeField?.directories).toEqual(['src/content/guides']);
+    expect(toClientConfig(options).routeFieldEnabled).toBe(true);
+    expect(toClientConfig(options)).not.toHaveProperty('routeField');
+
+    expect(() => normalizeOptions({ routeField: { field: ' ', directories } })).toThrow(
+      'routeField.field must be a non-empty key.',
+    );
+    for (const invalid of [
+      [],
+      ['/abs/content'],
+      ['src/../secrets'],
+      ['src/a\0b'],
+      ['src/a\nb'],
+      [''],
+    ]) {
+      expect(() =>
+        normalizeOptions({ routeField: { field: 'route', directories: invalid } }),
+      ).toThrow('routeField.directories must list project-relative directories.');
+    }
+  });
+
+  it('validates and copies the seoFields option, defaulting to every field', () => {
+    expect(normalizeOptions().seoFields).toEqual([
+      'title',
+      'description',
+      'keywords',
+      'canonical',
+      'ogTitle',
+      'ogDescription',
+      'robots',
+    ]);
+    const fields: Array<'title' | 'description'> = ['title', 'description'];
+    const options = normalizeOptions({ seoFields: fields });
+    fields.pop();
+    expect(options.seoFields).toEqual(['title', 'description']);
+    expect(toClientConfig(options).seoFields).toEqual(['title', 'description']);
+
+    expect(() => normalizeOptions({ seoFields: [] })).toThrow(
+      'seoFields must list at least one SEO field.',
+    );
+    expect(() => normalizeOptions({ seoFields: ['title', 'slug' as 'title'] })).toThrow(
+      'seoFields contains an unknown or duplicate field: slug',
+    );
+    expect(() => normalizeOptions({ seoFields: ['title', 'title'] })).toThrow(
+      'seoFields contains an unknown or duplicate field: title',
+    );
+  });
+
+  it('validates the zero-step text limit, defaulting to 60', () => {
+    expect(normalizeOptions().zeroStepTextLimit).toBe(60);
+    expect(toClientConfig(normalizeOptions()).zeroStepTextLimit).toBe(60);
+    expect(normalizeOptions({ zeroStepTextLimit: 1 }).zeroStepTextLimit).toBe(1);
+    expect(toClientConfig(normalizeOptions({ zeroStepTextLimit: 500 })).zeroStepTextLimit).toBe(
+      500,
+    );
+    for (const invalid of [0, 501, 1.5, Number.NaN]) {
+      expect(() => normalizeOptions({ zeroStepTextLimit: invalid })).toThrow(
+        'zeroStepTextLimit must be an integer from 1 to 500.',
+      );
+    }
+  });
+
+  it('validates markdownBodyMatch, defaulting to substring', () => {
+    expect(normalizeOptions().markdownBodyMatch).toBe('substring');
+    expect(normalizeOptions({ markdownBodyMatch: 'whole' }).markdownBodyMatch).toBe('whole');
+    expect(() => normalizeOptions({ markdownBodyMatch: 'exact' as 'whole' })).toThrow(
+      'markdownBodyMatch must be substring or whole.',
+    );
+  });
+
+  it('keeps Editor Setup hidden unless showEditorSetup is set', () => {
+    expect(normalizeOptions().showEditorSetup).toBe(false);
+    expect(toClientConfig(normalizeOptions()).showEditorSetup).toBe(false);
+    expect(toClientConfig(normalizeOptions({ showEditorSetup: true })).showEditorSetup).toBe(true);
+  });
 });
