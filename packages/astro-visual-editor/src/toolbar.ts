@@ -3557,9 +3557,18 @@ export default defineToolbarApp({
     }
 
     function openSeo(): void {
-      const filePath =
-        document.querySelector<HTMLElement>('[data-astro-edit-seo-file]')?.dataset
-          .astroEditSeoFile ?? sourceFileFor(document.documentElement, config, editabilityPolicy);
+      const annotatedFile = document.querySelector<HTMLElement>('[data-astro-edit-seo-file]')
+        ?.dataset.astroEditSeoFile;
+      const resolution = annotatedFile
+        ? undefined
+        : sourceResolutionFor(document.documentElement, config, editabilityPolicy);
+      const filePath = annotatedFile ?? resolution!.filePath;
+      // Only an unproven route guess may be replaced by the file that declares
+      // the route through the routeField option.
+      const route =
+        config.routeFieldEnabled && resolution?.kind === 'fallback'
+          ? window.location.pathname
+          : undefined;
       const current = queue.get(`seo:${filePath}`);
       const values = current?.kind === 'seo' ? current.after : seoValues();
       seoDialog.querySelector<HTMLElement>('.dialog-file')!.textContent = filePath;
@@ -3571,7 +3580,12 @@ export default defineToolbarApp({
       const requestId = crypto.randomUUID();
       seoCapabilitiesRequestId = requestId;
       renderSeoCapabilities(true);
-      server.send(SEO_CAPABILITIES_EVENT, { clientId, requestId, filePath });
+      server.send(SEO_CAPABILITIES_EVENT, {
+        clientId,
+        requestId,
+        filePath,
+        ...(route ? { route } : {}),
+      });
       // An older or unreachable server must not leave the form locked.
       window.setTimeout(() => {
         if (seoCapabilitiesRequestId !== requestId) return;
@@ -4454,6 +4468,12 @@ export default defineToolbarApp({
       if (response.clientId !== clientId || response.requestId !== seoCapabilitiesRequestId) return;
       seoCapabilitiesRequestId = undefined;
       seoCapabilities = response.success ? response.fields : undefined;
+      // The server may answer for the route's own file (routeField); the form
+      // and queueSeo() then read and write that file.
+      const fileLabel = seoDialog.querySelector<HTMLElement>('.dialog-file')!;
+      if (response.success && response.filePath && response.filePath !== fileLabel.textContent) {
+        fileLabel.textContent = response.filePath;
+      }
       renderSeoCapabilities(false);
       if (!response.success) {
         showMessage(

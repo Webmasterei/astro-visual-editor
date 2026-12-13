@@ -191,7 +191,8 @@ export function parseSeoCapabilitiesRequest(value: unknown): SeoCapabilitiesRequ
     !isRecord(value) ||
     !isString(value.clientId, 200) ||
     !isString(value.requestId, 200) ||
-    !isString(value.filePath, 4_096)
+    !isString(value.filePath, 4_096) ||
+    (value.route !== undefined && (!isString(value.route, 2_000) || !value.route.startsWith('/')))
   ) {
     throw new Error('SEO capabilities request failed runtime validation.');
   }

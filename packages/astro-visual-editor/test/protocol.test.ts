@@ -3,6 +3,7 @@ import {
   parseEditabilityPolicyChangeRequest,
   parseSaveRequest,
   parseSectionDiscoveryRequest,
+  parseSeoCapabilitiesRequest,
   parseSourceDiscoveryRequest,
 } from '../src/shared/protocol.js';
 
@@ -85,5 +86,18 @@ describe('toolbar protocol', () => {
     expect(() => parseSectionDiscoveryRequest({ ...sections, itemCount: 1 }, 10_000)).toThrow(
       'validation',
     );
+  });
+
+  it('accepts an optional route on SEO capability requests', () => {
+    const base = { clientId: 'client', requestId: 'request', filePath: 'src/pages/a.astro' };
+    expect(parseSeoCapabilitiesRequest(base)).toEqual(base);
+    expect(parseSeoCapabilitiesRequest({ ...base, route: '/guides/welcome/' }).route).toBe(
+      '/guides/welcome/',
+    );
+    for (const route of ['', 'guides/welcome', 42, `/${'a'.repeat(2_000)}`]) {
+      expect(() => parseSeoCapabilitiesRequest({ ...base, route })).toThrow(
+        'SEO capabilities request failed runtime validation.',
+      );
+    }
   });
 });

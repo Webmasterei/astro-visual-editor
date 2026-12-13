@@ -9,6 +9,7 @@ import {
   describeRouteFileProblems,
   findRouteFile,
   normalizeRoute,
+  resolveSeoFilePath,
 } from '../src/server/route-files.js';
 import type { SourceCandidate } from '../src/shared/types.js';
 
@@ -221,5 +222,33 @@ describe('selectAutomaticCandidate', () => {
         candidate({ sourcePath: 'frontmatter.b', routeFieldMatch: true }),
       ]),
     ).toBeUndefined();
+  });
+});
+
+describe('resolveSeoFilePath', () => {
+  const index = {
+    fileByRoute: new Map([['/guides/welcome', 'src/content/guides/welcome.md']]),
+    missingFieldFiles: [],
+    duplicateRoutes: [{ route: '/shared', files: ['src/content/a.md', 'src/content/b.md'] }],
+    skippedDirectories: [],
+    truncated: false,
+  };
+
+  it('targets the file that declares the route', () => {
+    expect(resolveSeoFilePath(index, '/guides/welcome/', 'src/pages/guides/welcome.astro')).toEqual(
+      { filePath: 'src/content/guides/welcome.md' },
+    );
+  });
+
+  it('refuses a route claimed by several files', () => {
+    expect(resolveSeoFilePath(index, '/shared/', 'src/pages/shared.astro')).toEqual({
+      error: 'Route /shared is claimed by src/content/a.md, src/content/b.md.',
+    });
+  });
+
+  it('keeps the requested file for a route without a declaring file', () => {
+    expect(resolveSeoFilePath(index, '/about/', 'src/pages/about.astro')).toEqual({
+      filePath: 'src/pages/about.astro',
+    });
   });
 });

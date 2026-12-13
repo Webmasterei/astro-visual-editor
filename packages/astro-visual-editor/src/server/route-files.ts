@@ -146,6 +146,24 @@ export function findRouteFile(index: RouteFileIndex, route: string): string | un
   return index.fileByRoute.get(normalizeRoute(route));
 }
 
+/**
+ * The file whose SEO fields the dialog edits for `route`: the declaring file,
+ * an error for a route claimed by several files, or else the requested file.
+ */
+export function resolveSeoFilePath(
+  index: RouteFileIndex,
+  route: string,
+  requestedFilePath: string,
+): { filePath: string } | { error: string } {
+  const normalized = normalizeRoute(route);
+  const owner = index.fileByRoute.get(normalized);
+  if (owner) return { filePath: owner };
+  const duplicate = index.duplicateRoutes.find((entry) => entry.route === normalized);
+  if (duplicate)
+    return { error: `Route ${normalized} is claimed by ${duplicate.files.join(', ')}.` };
+  return { filePath: requestedFilePath };
+}
+
 function listFiles(files: string[]): string {
   const shown = files.slice(0, MAX_LISTED_FILES).join(', ');
   return files.length > MAX_LISTED_FILES

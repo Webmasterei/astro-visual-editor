@@ -65,6 +65,7 @@ import { discoverSectionRegions, discoverSources } from './server/source-discove
 import {
   buildRouteFileIndex,
   describeRouteFileProblems,
+  resolveSeoFilePath,
   type RouteFileIndex,
 } from './server/route-files.js';
 
@@ -284,7 +285,23 @@ export default function astroVisualEditor(
         toolbar.on(SEO_CAPABILITIES_EVENT, async (raw: unknown) => {
           let response: SeoCapabilitiesResponse;
           try {
-            response = await manager.seoCapabilities(parseSeoCapabilitiesRequest(raw));
+            const request = parseSeoCapabilitiesRequest(raw);
+            // With routeField, a page without its own route file edits the SEO
+            // fields of the content file that declares the route.
+            const index = request.route ? await loadRouteIndex() : undefined;
+            const target = index
+              ? resolveSeoFilePath(index, request.route!, request.filePath)
+              : { filePath: request.filePath };
+            response =
+              'error' in target
+                ? {
+                    clientId: request.clientId,
+                    requestId: request.requestId,
+                    success: false,
+                    filePath: request.filePath,
+                    error: target.error,
+                  }
+                : await manager.seoCapabilities({ ...request, filePath: target.filePath });
           } catch (error) {
             const candidate = raw as { clientId?: unknown; requestId?: unknown };
             response = {

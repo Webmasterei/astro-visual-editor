@@ -299,6 +299,8 @@ export interface SeoFieldCapability {
 export interface SeoCapabilitiesRequest extends ClientMessage {
   requestId: string;
   filePath: string;
+  /** Sent only with the routeField option: the server may answer for the route's own file. */
+  route?: string;
 }
 
 export interface SeoCapabilitiesResponse extends ClientMessage {

@@ -13,6 +13,9 @@ The project follows [Semantic Versioning](https://semver.org/).
   JSON/YAML root) field declares the current route, and keep its field path.
   Missing fields, routes claimed by several files and skipped directories are
   reported in the dev-server log; a duplicated route gets no preference.
+- With `routeField`, the SEO dialog of a page without an SEO annotation or a
+  proven route mapping edits the file that declares the route. A route
+  claimed by several files is refused.
 
 ### Fixed
 
