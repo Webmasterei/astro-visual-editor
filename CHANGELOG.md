@@ -24,6 +24,9 @@ The project follows [Semantic Versioning](https://semver.org/).
 - `markdownBodyMatch` option: with `'whole'`, Markdown body text matches only
   as a complete heading, list item, paragraph line, link text or emphasis
   span, never inside a word or sentence. Default `'substring'` is unchanged.
+- `showEditorSetup` option: shows the Editor Setup button to a local owner, so
+  source-protected texts can be assigned to a candidate and saved as policy
+  rules. Hidden by default, as before.
 
 ### Changed
 

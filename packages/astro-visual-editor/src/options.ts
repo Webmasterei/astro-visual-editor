@@ -58,6 +58,11 @@ export interface AstroVisualEditorOptions {
    * item, link text or emphasis span, never part of a word or sentence.
    */
   markdownBodyMatch?: 'substring' | 'whole';
+  /**
+   * Shows the Editor Setup button to a local owner, so ambiguous texts can be
+   * assigned to a source and saved as policy rules. Hidden by default.
+   */
+  showEditorSetup?: boolean;
 }
 
 export interface NormalizedOptions {
@@ -86,6 +91,7 @@ export interface NormalizedOptions {
   seoFields: SeoField[];
   zeroStepTextLimit: number;
   markdownBodyMatch: 'substring' | 'whole';
+  showEditorSetup: boolean;
 }
 
 const defaultTemplates: SectionTemplate[] = [
@@ -181,6 +187,7 @@ const defaults: NormalizedOptions = {
   seoFields: [...SEO_FIELDS],
   zeroStepTextLimit: 60,
   markdownBodyMatch: 'substring',
+  showEditorSetup: false,
 };
 
 function positiveInteger(value: number | undefined, fallback: number): number {
@@ -332,6 +339,7 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
     seoFields: Array.isArray(options.seoFields) ? [...options.seoFields] : [...defaults.seoFields],
     zeroStepTextLimit: options.zeroStepTextLimit ?? defaults.zeroStepTextLimit,
     markdownBodyMatch: options.markdownBodyMatch ?? defaults.markdownBodyMatch,
+    showEditorSetup: options.showEditorSetup === true,
   };
 
   validateSelectors('editableSelectors', normalized.editableSelectors);
@@ -387,6 +395,7 @@ export function toClientConfig(
     routeFieldEnabled: options.routeField !== undefined,
     seoFields: options.seoFields,
     zeroStepTextLimit: options.zeroStepTextLimit,
+    showEditorSetup: options.showEditorSetup,
     remoteWarning,
   };
 }

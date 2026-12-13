@@ -191,4 +191,10 @@ describe('normalizeOptions', () => {
       'markdownBodyMatch must be substring or whole.',
     );
   });
+
+  it('keeps Editor Setup hidden unless showEditorSetup is set', () => {
+    expect(normalizeOptions().showEditorSetup).toBe(false);
+    expect(toClientConfig(normalizeOptions()).showEditorSetup).toBe(false);
+    expect(toClientConfig(normalizeOptions({ showEditorSetup: true })).showEditorSetup).toBe(true);
+  });
 });
