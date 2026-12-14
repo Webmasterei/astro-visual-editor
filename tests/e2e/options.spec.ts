@@ -191,3 +191,19 @@ test('showEditorSetup lets a local owner open Editor Setup', async ({ page }) =>
   await expect(workbench).not.toHaveAttribute('data-mode', 'setup');
   await expect(setup).toBeVisible();
 });
+
+test('selects a table cell like other inventoried text', async ({ page }) => {
+  await openGuide(page, '/guides/welcome/');
+  const { toolbar } = await enableEditor(page);
+  const cell = page.locator('main table.facts td');
+  await expect(cell).toHaveText('Collection file');
+  await expect
+    .poll(async () => cell.getAttribute('data-astro-ve-protection'), { timeout: 10_000 })
+    .toBe('unlocked');
+
+  await cell.dispatchEvent('click');
+  const inspector = toolbar.locator('.selection-inspector');
+  await expect(inspector).toBeVisible();
+  await inspector.getByRole('tab', { name: 'Advanced' }).click();
+  await expect(inspector.locator('.inspector-file')).toHaveText('src/pages/guides/[...slug].astro');
+});

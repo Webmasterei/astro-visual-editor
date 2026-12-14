@@ -6,6 +6,7 @@ import {
   lockExplanation,
   matchingPolicyRule,
   policyAllowSelectors,
+  TEXT_TARGET_SELECTORS,
   type InventoryItem,
   type InventoryStatus,
 } from './client/editability.js';
@@ -2352,9 +2353,7 @@ export default defineToolbarApp({
 
     function textCandidate(target: EventTarget | null): HTMLElement | null {
       if (!(target instanceof Element) || !configReady) return null;
-      const candidate = target.closest<HTMLElement>(
-        'h1,h2,h3,h4,h5,h6,p,li,strong,em,blockquote,figcaption,a,button,span',
-      );
+      const candidate = target.closest<HTMLElement>(TEXT_TARGET_SELECTORS.join(','));
       if (
         !candidate ||
         candidate.closest('astro-dev-toolbar') ||

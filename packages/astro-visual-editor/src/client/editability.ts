@@ -217,30 +217,35 @@ export function policyAllowSelectors(policy: EditabilityPolicy): string[] {
   return policy.rules.filter((rule) => rule.effect === 'allow').map((rule) => rule.selector);
 }
 
+/** Tags the inventory lists and the canvas lets the owner point at. */
+export const TEXT_TARGET_SELECTORS: readonly string[] = [
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'p',
+  'li',
+  'blockquote',
+  'figcaption',
+  'button',
+  'a',
+  'label',
+  'td',
+  'th',
+  'strong',
+  'em',
+  'small',
+  'span',
+];
+
 export function inventoryPage(
   config: ClientEditorConfig,
   policy: EditabilityPolicy,
 ): InventoryItem[] {
   const selectors = [
-    'h1',
-    'h2',
-    'h3',
-    'h4',
-    'h5',
-    'h6',
-    'p',
-    'li',
-    'blockquote',
-    'figcaption',
-    'button',
-    'a',
-    'label',
-    'td',
-    'th',
-    'strong',
-    'em',
-    'small',
-    'span',
+    ...TEXT_TARGET_SELECTORS,
     '[data-astro-editable]',
     '[data-astro-edit-ignore]',
     ...config.editableSelectors,

@@ -4,6 +4,14 @@ All notable changes to this project will be documented here.
 
 The project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- Table cells, labels and small text, which the inventory and the default
+  `editableSelectors` already cover, can now be pointed at and selected on the
+  page.
+
 ## 0.1.0-beta.7.wp.1 - 2026-12-12
 
 Fork release based on 0.1.0-beta.7. Distributed as a tarball attached to a
