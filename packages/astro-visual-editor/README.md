@@ -424,7 +424,9 @@ maps into a longer word or sentence of an unrelated Markdown file. The default
 `showEditorSetup: true` shows the Editor Setup button again for a local owner
 (`editabilityRole: 'owner'` on a loopback dev server). There, source-protected
 texts can be searched and assigned to one of their candidates; the choice is
-saved as a rule in `editabilityPolicyFile`. Off by default, as before.
+saved as a rule in `editabilityPolicyFile`. The source dialog names each
+candidate's file and field path and preselects none; "Use selected source"
+stays disabled until a candidate is chosen. Off by default, as before.
 
 `showDiscoveryReasons: true` explains in the lock hint why the automatic source
 search left a text protected: the text occurs several times (with the number of

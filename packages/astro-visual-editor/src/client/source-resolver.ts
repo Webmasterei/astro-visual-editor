@@ -23,6 +23,16 @@ export function selectAutomaticCandidate(
   return routeOwned.length === 1 ? routeOwned[0] : undefined;
 }
 
+/** Shown when a source has no structured path, as in the inspector. */
+export const LITERAL_SOURCE_LABEL = 'Literal rendered text';
+
+/** Field path and line of a candidate, e.g. "frontmatter.eyebrow · line 3". */
+export function formatSourceCandidateLocation(
+  candidate: Pick<SourceCandidate, 'sourcePath' | 'line'>,
+): string {
+  return `${candidate.sourcePath ?? LITERAL_SOURCE_LABEL} · line ${candidate.line}`;
+}
+
 export interface SourceResolution {
   filePath: string;
   sourcePath?: string;

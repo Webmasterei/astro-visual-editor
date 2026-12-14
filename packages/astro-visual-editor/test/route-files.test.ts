@@ -2,7 +2,10 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { selectAutomaticCandidate } from '../src/client/source-resolver.js';
+import {
+  formatSourceCandidateLocation,
+  selectAutomaticCandidate,
+} from '../src/client/source-resolver.js';
 import { normalizeOptions } from '../src/options.js';
 import {
   buildRouteFileIndex,
@@ -250,5 +253,23 @@ describe('resolveSeoFilePath', () => {
     expect(resolveSeoFilePath(index, '/about/', 'src/pages/about.astro')).toEqual({
       filePath: 'src/pages/about.astro',
     });
+  });
+});
+
+describe('formatSourceCandidateLocation', () => {
+  it('names the field path and the line', () => {
+    expect(formatSourceCandidateLocation({ sourcePath: 'frontmatter.eyebrow', line: 3 })).toBe(
+      'frontmatter.eyebrow · line 3',
+    );
+  });
+
+  it('falls back to the literal label without a field path', () => {
+    expect(formatSourceCandidateLocation({ line: 7 })).toBe('Literal rendered text · line 7');
+  });
+
+  it('keeps an offset path raw', () => {
+    expect(formatSourceCandidateLocation({ sourcePath: 'markdown:body:120', line: 12 })).toBe(
+      'markdown:body:120 · line 12',
+    );
   });
 });

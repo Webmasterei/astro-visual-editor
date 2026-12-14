@@ -14,6 +14,8 @@ import { renderEditabilityPanel } from './client/editability-panel.js';
 import { renderFileDiffPanel, renderHistoryPanel } from './client/review-panels.js';
 import {
   buildDiscoveryOutcome,
+  formatSourceCandidateLocation,
+  LITERAL_SOURCE_LABEL,
   regionIdFor,
   registerDiscoveryOutcome,
   registerInferredSource,
@@ -1685,6 +1687,7 @@ export default defineToolbarApp({
     function renderSourceCandidates(candidates: SourceCandidate[], searchedFiles = 0): void {
       const list = sourceDialog.querySelector<HTMLElement>('.source-candidate-list')!;
       list.replaceChildren();
+      const confirm = sourceDialog.querySelector<HTMLButtonElement>('.confirm-source')!;
       const exact = candidates.filter((candidate) => candidate.confidence === 'exact');
       const automatic =
         exact.length === 1 ? exact[0] : candidates.length === 1 ? candidates[0] : undefined;
@@ -1700,34 +1703,35 @@ export default defineToolbarApp({
         empty.textContent = `No exact writable source value was found in ${searchedFiles} supported files.`;
         list.append(empty);
       } else {
-        candidates.forEach((candidate, index) => {
+        candidates.forEach((candidate) => {
           const label = createElement('label', { class: 'source-candidate' });
           const input = createElement('input', {
             type: 'radio',
             name: 'source-candidate',
             value: candidate.id,
           });
-          if (index === 0) input.checked = true;
+          input.addEventListener('change', () => {
+            confirm.disabled = false;
+          });
           const copy = createElement('span');
           const file = createElement('strong');
-          file.textContent = sourceKind(candidate);
-          const reason = createElement('small');
-          reason.textContent = 'Contains the exact selected text.';
+          file.textContent = candidate.filePath;
+          const location = createElement('small');
+          location.textContent = formatSourceCandidateLocation(candidate);
           const technical = createElement('details', { class: 'technical-details' });
           const summary = createElement('summary');
           summary.textContent = 'Technical details';
-          const path = createElement('code');
-          path.textContent = `${candidate.filePath}:${candidate.line} → ${candidate.sourcePath ?? 'literal value'}`;
-          technical.append(summary, path);
-          copy.append(file, reason, technical);
+          const reason = createElement('code');
+          reason.textContent = candidate.reason;
+          technical.append(summary, reason);
+          copy.append(file, location, technical);
           label.append(input, copy);
           list.append(label);
         });
       }
-      const confirm = sourceDialog.querySelector<HTMLButtonElement>('.confirm-source')!;
-      confirm.disabled = candidates.length === 0;
+      confirm.disabled = true;
       sourceDialog.showModal();
-      sourceDialog.querySelector<HTMLInputElement>('input:checked')?.focus();
+      sourceDialog.querySelector<HTMLInputElement>('input[name="source-candidate"]')?.focus();
     }
 
     function renderInventory(): void {
@@ -2475,7 +2479,7 @@ export default defineToolbarApp({
       inspectorPreview.textContent = compactLabel(value);
       inspectorTextarea.value = value;
       inspectorFile.textContent = resolution.filePath;
-      inspectorSourcePath.textContent = resolution.sourcePath ?? 'Literal rendered text';
+      inspectorSourcePath.textContent = resolution.sourcePath ?? LITERAL_SOURCE_LABEL;
       inspectorSelector.textContent = selector;
       inspectorSourceWarning.hidden = !resolution.sharedRouteCount;
       inspectorSourceWarning.textContent = resolution.sharedRouteCount
