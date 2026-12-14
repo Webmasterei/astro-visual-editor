@@ -722,6 +722,7 @@ interface AstroVisualEditorOptions {
   zeroStepTextLimit?: number; // 60, from 1 to 500
   markdownBodyMatch?: 'substring' | 'whole'; // substring by default
   showEditorSetup?: boolean; // false
+  showDiscoveryReasons?: boolean; // false
 }
 ```
 
@@ -752,6 +753,15 @@ maps into a longer word or sentence of an unrelated Markdown file. The default
 (`editabilityRole: 'owner'` on a loopback dev server). There, source-protected
 texts can be searched and assigned to one of their candidates; the choice is
 saved as a rule in `editabilityPolicyFile`. Off by default, as before.
+
+`showDiscoveryReasons: true` explains in the lock hint why the automatic source
+search left a text protected: the text occurs several times (with the number of
+occurrences and files), it lies beyond `zeroStepTextLimit`, it occurs in no
+searched file, it occurs only inside a longer word or sentence of Markdown body
+text under `markdownBodyMatch: 'whole'`, or the search is still running or
+failed. A `data-astro-edit-locked-reason` attribute and a matching
+`lockedAreaMessages` entry take precedence over these reasons. Off by default;
+without it the server answers and the editor reads as before.
 
 `allowUnsafeSourceText` permits raw markup insertion into literal Astro text
 nodes. It is an expert escape hatch and remains off by default. The normal mode

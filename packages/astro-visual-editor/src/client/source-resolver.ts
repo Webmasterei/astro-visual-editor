@@ -1,4 +1,9 @@
-import type { ClientEditorConfig, EditabilityPolicy, SourceCandidate } from '../shared/types.js';
+import type {
+  ClientEditorConfig,
+  EditabilityPolicy,
+  SourceCandidate,
+  SourceDiscoveryBatchResult,
+} from '../shared/types.js';
 
 export function routeFallback(pathname: string): string {
   const clean = pathname.replace(/\/$/u, '') || '/';
@@ -61,6 +66,77 @@ function inferredSourceFor(route: string, element: HTMLElement): InferredSource 
     }
   }
   return undefined;
+}
+
+/**
+ * Why the automatic first pass left a text unresolved. Only filled with
+ * showDiscoveryReasons; the key is the selector from the inventory, as in
+ * `inferredSources`.
+ */
+export type DiscoveryOutcome =
+  | { kind: 'pending' }
+  | { kind: 'over-limit'; limit: number }
+  | {
+      kind: 'ambiguous';
+      candidateCount: number;
+      fileCount: number;
+      routeFileCandidateCount: number;
+    }
+  | { kind: 'not-found'; searchedFileCount: number; truncated: boolean }
+  | { kind: 'partial-word'; partialMatchCount: number }
+  | { kind: 'failed'; error: string };
+
+const discoveryOutcomesByRoute = new Map<string, Map<string, DiscoveryOutcome>>();
+
+export function registerDiscoveryOutcome(
+  route: string,
+  selector: string,
+  outcome: DiscoveryOutcome,
+): void {
+  const forRoute = discoveryOutcomesByRoute.get(route) ?? new Map<string, DiscoveryOutcome>();
+  forRoute.set(selector, outcome);
+  discoveryOutcomesByRoute.set(route, forRoute);
+}
+
+export function findDiscoveryOutcome(
+  route: string,
+  selector: string,
+): DiscoveryOutcome | undefined {
+  return discoveryOutcomesByRoute.get(route)?.get(selector);
+}
+
+/**
+ * Registers 'pending' for the first `limit` selectors and 'over-limit' for the
+ * rest; returns the selectors of the batch that is sent to the server.
+ */
+export function registerZeroStepBatch(route: string, selectors: string[], limit: number): string[] {
+  const batch = selectors.slice(0, limit);
+  for (const selector of batch) registerDiscoveryOutcome(route, selector, { kind: 'pending' });
+  for (const selector of selectors.slice(limit))
+    registerDiscoveryOutcome(route, selector, { kind: 'over-limit', limit });
+  return batch;
+}
+
+/** Undefined when selectAutomaticCandidate accepts the entry. */
+export function buildDiscoveryOutcome(
+  entry: SourceDiscoveryBatchResult,
+  searchedFileCount: number,
+  truncated: boolean,
+): DiscoveryOutcome | undefined {
+  if (selectAutomaticCandidate(entry.candidates)) return undefined;
+  if (entry.candidates.length >= 2) {
+    return {
+      kind: 'ambiguous',
+      candidateCount: entry.candidateCount ?? entry.candidates.length,
+      fileCount:
+        entry.fileCount ?? new Set(entry.candidates.map((candidate) => candidate.filePath)).size,
+      routeFileCandidateCount: entry.candidates.filter((candidate) => candidate.routeFieldMatch)
+        .length,
+    };
+  }
+  if ((entry.partialMatchCount ?? 0) > 0)
+    return { kind: 'partial-word', partialMatchCount: entry.partialMatchCount! };
+  return { kind: 'not-found', searchedFileCount, truncated };
 }
 
 function sharedRouteCount(element: HTMLElement): number | undefined {

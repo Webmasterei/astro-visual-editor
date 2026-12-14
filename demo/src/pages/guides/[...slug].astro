@@ -13,6 +13,8 @@ const { guide } = Astro.props;
 // A label from code, not from a content file: no source owns it. Its text
 // only occurs inside a word of a Markdown body ("Guidelines").
 const crumb = 'Guide';
+// Assembled at request time, so no source file holds it as one literal.
+const stamp = ['Assembled', 'at', 'request', 'time'].join(' ');
 const { Content } = await render(guide);
 ---
 
@@ -29,8 +31,14 @@ const { Content } = await render(guide);
     <main>
       <article>
         <p class="crumb">{crumb}</p>
+        <p class="stamp">{stamp}</p>
         <p class="eyebrow">{guide.data.eyebrow}</p>
         <h1>{guide.data.title}</h1>
+        <table class="facts">
+          <tbody>
+            <tr><th scope="row">Entry format</th><td>Collection file</td></tr>
+          </tbody>
+        </table>
         <Content />
       </article>
     </main>

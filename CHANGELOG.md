@@ -4,6 +4,24 @@ All notable changes to this project will be documented here.
 
 The project follows [Semantic Versioning](https://semver.org/).
 
+## 0.1.0-beta.7.wp.2 - 2026-12-14
+
+### Added
+
+- `showDiscoveryReasons` option (opt-in): the lock hint of a text that the
+  automatic source search left protected says why: several occurrences (with
+  counts), beyond `zeroStepTextLimit`, not found in any searched file, only
+  inside a longer word under `markdownBodyMatch: 'whole'`, or the search is
+  still running or failed. `data-astro-edit-locked-reason` and
+  `lockedAreaMessages` keep precedence. The batch answer of the server carries
+  the counts only with the option.
+
+### Fixed
+
+- Table cells, labels and small text, which the inventory and the default
+  `editableSelectors` already cover, can now be pointed at and selected on the
+  page.
+
 ## 0.1.0-beta.7.wp.1 - 2026-12-12
 
 Fork release based on 0.1.0-beta.7. Distributed as a tarball attached to a

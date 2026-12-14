@@ -198,3 +198,13 @@ describe('normalizeOptions', () => {
     expect(toClientConfig(normalizeOptions({ showEditorSetup: true })).showEditorSetup).toBe(true);
   });
 });
+
+describe('showDiscoveryReasons', () => {
+  it('is off by default and reaches the client config', () => {
+    expect(normalizeOptions().showDiscoveryReasons).toBe(false);
+    expect(toClientConfig(normalizeOptions()).showDiscoveryReasons).toBe(false);
+    expect(
+      toClientConfig(normalizeOptions({ showDiscoveryReasons: true })).showDiscoveryReasons,
+    ).toBe(true);
+  });
+});

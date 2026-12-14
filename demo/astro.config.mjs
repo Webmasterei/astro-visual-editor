@@ -12,6 +12,7 @@ const optionsProfile =
         seoFields: ['title', 'description'],
         markdownBodyMatch: 'whole',
         showEditorSetup: true,
+        showDiscoveryReasons: true,
       }
     : {};
 
