@@ -4,7 +4,9 @@ All notable changes to this project will be documented here.
 
 The project follows [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.1.0-beta.7.wp.3 - 2026-12-14
+
+Fork release based on 0.1.0-beta.7, following 0.1.0-beta.7.wp.2.
 
 ### Changed
 
