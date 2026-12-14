@@ -298,14 +298,21 @@ function isWholeMarkdownValue(body: string, start: number, end: number): boolean
   return previousBlank && nextBlank;
 }
 
+interface MarkdownMatchResult {
+  matches: Match[];
+  /** Body occurrences rejected because markdownBodyMatch is 'whole'. */
+  partialMatchCount: number;
+}
+
 function markdownMatches(
   source: string,
   text: string,
   allowBody: boolean,
   wholeValues = false,
-): Match[] {
+): MarkdownMatchResult {
   const frontmatter = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u);
   const matches: Match[] = [];
+  let partialMatchCount = 0;
   if (frontmatter?.[1]) {
     const start = source.indexOf(frontmatter[1]);
     matches.push(
@@ -315,7 +322,7 @@ function markdownMatches(
       })),
     );
   }
-  if (!allowBody) return matches;
+  if (!allowBody) return { matches, partialMatchCount };
   const bodyStart = frontmatter
     ? source.indexOf('---', source.indexOf(frontmatter[1]!) + frontmatter[1]!.length) + 3
     : 0;
@@ -325,6 +332,7 @@ function markdownMatches(
     const found = body.indexOf(text, cursor);
     if (found === -1) break;
     if (wholeValues && !isWholeMarkdownValue(body, found, found + text.length)) {
+      partialMatchCount += 1;
       cursor = found + Math.max(1, text.length);
       continue;
     }
@@ -336,7 +344,7 @@ function markdownMatches(
     });
     cursor = found + Math.max(1, text.length);
   }
-  return matches;
+  return { matches, partialMatchCount };
 }
 
 /** Lists editable source files below `sourceRoot`, bounded to MAX_DISCOVERY_FILES. */
@@ -415,6 +423,7 @@ export async function discoverSources(
       ? request.batch
       : [{ selector: request.selector, text: request.text }];
     const perQuery = new Map<string, SourceCandidate[]>();
+    const partialMatchCountBySelector = new Map<string, number>();
     for (const query of queries)
       if (!perQuery.has(query.selector)) perQuery.set(query.selector, []);
     for (const fullPath of listing.files) {
@@ -429,13 +438,20 @@ export async function discoverSources(
           matches = jsonMatches(source, query.text);
         else if (extension === '.yaml' || extension === '.yml')
           matches = yamlMatches(source, query.text);
-        else if (extension === '.md' || extension === '.mdx')
-          matches = markdownMatches(
+        else if (extension === '.md' || extension === '.mdx') {
+          const markdown = markdownMatches(
             source,
             query.text,
             extension === '.md',
             options.markdownBodyMatch === 'whole',
           );
+          matches = markdown.matches;
+          if (markdown.partialMatchCount > 0)
+            partialMatchCountBySelector.set(
+              query.selector,
+              (partialMatchCountBySelector.get(query.selector) ?? 0) + markdown.partialMatchCount,
+            );
+        }
         for (const match of matches) {
           const hinted = request.hintedFilePath === filePath;
           const routeOwned = routeFiles.has(filePath);
@@ -466,6 +482,15 @@ export async function discoverSources(
         results: [...perQuery.entries()].map(([selector, candidates]) => ({
           selector,
           candidates: sortCandidates(candidates).slice(0, 20),
+          // Counted before the cut, only on request, so the answer stays as
+          // it was without showDiscoveryReasons.
+          ...(options.showDiscoveryReasons
+            ? {
+                candidateCount: candidates.length,
+                fileCount: new Set(candidates.map((candidate) => candidate.filePath)).size,
+                partialMatchCount: partialMatchCountBySelector.get(selector) ?? 0,
+              }
+            : {}),
         })),
         searchedFiles: listing.files.length,
         truncated: listing.truncated,

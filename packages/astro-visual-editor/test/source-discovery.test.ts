@@ -349,3 +349,70 @@ import Proof from '../components/Proof.astro';
     ]);
   });
 });
+
+describe('discovery counts for the reasons', () => {
+  async function batch(
+    files: Record<string, string>,
+    texts: Array<{ selector: string; text: string }>,
+    options: Parameters<typeof normalizeOptions>[0] = {},
+  ) {
+    const root = await mkdtemp(join(tmpdir(), 'ave-reasons-'));
+    const sourceRoot = join(root, 'src');
+    await mkdir(sourceRoot, { recursive: true });
+    for (const [name, contents] of Object.entries(files))
+      await writeFile(join(sourceRoot, name), contents);
+    return discoverSources(
+      root,
+      sourceRoot,
+      {
+        clientId: 'client',
+        requestId: 'request',
+        route: '/',
+        selector: '',
+        text: '',
+        batch: texts,
+      },
+      normalizeOptions(options),
+    );
+  }
+
+  it('keeps the batch result as it was without the option', async () => {
+    const response = await batch({ 'a.json': '{"label":"Twice"}' }, [
+      { selector: 'p', text: 'Twice' },
+    ]);
+    expect(response.results).toEqual([
+      { selector: 'p', candidates: [expect.objectContaining({ filePath: 'src/a.json' })] },
+    ]);
+    expect(Object.keys(response.results![0]!).sort()).toEqual(['candidates', 'selector']);
+  });
+
+  it('counts all candidates and files before the cut of 20', async () => {
+    const files: Record<string, string> = {};
+    const entries = (count: number) =>
+      JSON.stringify(
+        Object.fromEntries(Array.from({ length: count }, (_, i) => [`k${i}`, 'Same'])),
+      );
+    files['a.json'] = entries(10);
+    files['b.json'] = entries(10);
+    files['c.json'] = entries(2);
+    const response = await batch(files, [{ selector: 'p', text: 'Same' }], {
+      showDiscoveryReasons: true,
+    });
+    const result = response.results![0]!;
+    expect(result.candidates).toHaveLength(20);
+    expect(result.candidateCount).toBe(22);
+    expect(result.fileCount).toBe(3);
+    expect(result.partialMatchCount).toBe(0);
+  });
+
+  it('counts Markdown body occurrences rejected by markdownBodyMatch whole', async () => {
+    const response = await batch(
+      { 'notes.md': '---\ntitle: Notes\n---\n\nBack to the Homepage soon.\n' },
+      [{ selector: 'p', text: 'Home' }],
+      { showDiscoveryReasons: true, markdownBodyMatch: 'whole' },
+    );
+    const result = response.results![0]!;
+    expect(result.candidates).toHaveLength(0);
+    expect(result.partialMatchCount).toBe(1);
+  });
+});

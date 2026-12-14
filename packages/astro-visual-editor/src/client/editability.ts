@@ -1,5 +1,10 @@
 import type { ClientEditorConfig, EditabilityPolicy, EditabilityRule } from '../shared/types.js';
-import { selectorFor, sourceResolutionFor } from './source-resolver.js';
+import {
+  findDiscoveryOutcome,
+  selectorFor,
+  sourceResolutionFor,
+  type DiscoveryOutcome,
+} from './source-resolver.js';
 
 export type InventoryStatus = 'editable' | 'excluded' | 'unresolved' | 'unsafe';
 
@@ -62,6 +67,20 @@ function excludedByConfiguration(
   return undefined;
 }
 
+const unconfirmedSourceReason =
+  'The page is visible, but its exact source file has not been confirmed.';
+
+/** The reason the automatic search left this text unresolved, when it is known. */
+function discoveryReason(
+  element: HTMLElement,
+  selector: string,
+  config: ClientEditorConfig,
+): string | undefined {
+  if (!config.showDiscoveryReasons) return undefined;
+  const outcome = findDiscoveryOutcome(window.location.pathname, selector);
+  return outcome ? formatDiscoveryExplanation(outcome, config).summary : undefined;
+}
+
 export function classifyElement(
   element: HTMLElement,
   config: ClientEditorConfig,
@@ -121,7 +140,7 @@ export function classifyElement(
     return {
       ...base,
       status: 'unresolved',
-      reason: 'The page is visible, but its exact source file has not been confirmed.',
+      reason: discoveryReason(element, selector, config) ?? unconfirmedSourceReason,
       canAllow: true,
     };
   }
@@ -168,6 +187,72 @@ const defaultExplanations: Record<Exclude<InventoryStatus, 'editable'>, LockExpl
   },
 };
 
+/**
+ * Owner-facing sentences for the reasons the automatic source search keeps a
+ * text protected. Only used with showDiscoveryReasons.
+ */
+export function formatDiscoveryExplanation(
+  outcome: DiscoveryOutcome,
+  config: Pick<
+    ClientEditorConfig,
+    'showEditorSetup' | 'canManageEditability' | 'routeFieldEnabled'
+  >,
+): LockExplanation {
+  const setupAction =
+    config.showEditorSetup && config.canManageEditability
+      ? 'Open Editor Setup and confirm its source with “Find source”.'
+      : defaultExplanations.unresolved.action;
+  switch (outcome.kind) {
+    case 'pending':
+      return {
+        summary: 'The editor is still searching the source files for this text.',
+        action: 'Point at it again in a moment.',
+        custom: false,
+      };
+    case 'over-limit':
+      return {
+        summary: `This text was not searched automatically: the first pass covers only the first ${outcome.limit} unresolved texts of a page (zeroStepTextLimit).`,
+        action:
+          config.showEditorSetup && config.canManageEditability
+            ? setupAction
+            : 'A developer can raise zeroStepTextLimit in the project configuration.',
+        custom: false,
+      };
+    case 'ambiguous': {
+      const files =
+        outcome.fileCount === 1 ? 'one source file' : `${outcome.fileCount} source files`;
+      let summary = `This exact text occurs ${outcome.candidateCount} times in ${files}, so the editor cannot tell which occurrence is shown here.`;
+      if (config.routeFieldEnabled) {
+        summary +=
+          outcome.routeFileCandidateCount === 0
+            ? ' None of them is in this page’s own file.'
+            : ` ${outcome.routeFileCandidateCount} of them are in this page’s own file.`;
+      }
+      return { summary, action: setupAction, custom: false };
+    }
+    case 'not-found':
+      return {
+        summary: `This text does not occur literally in any of the ${outcome.searchedFileCount} searched source files.${outcome.truncated ? ' The search stopped at its file limit, so some files were not searched.' : ''}`,
+        action: defaultExplanations.unresolved.action,
+        custom: false,
+      };
+    case 'partial-word': {
+      const times = outcome.partialMatchCount === 1 ? 'once' : `${outcome.partialMatchCount} times`;
+      return {
+        summary: `This text occurs only inside a longer word or sentence of Markdown body text (${times}), which markdownBodyMatch: 'whole' does not accept.`,
+        action: defaultExplanations.unresolved.action,
+        custom: false,
+      };
+    }
+    case 'failed':
+      return {
+        summary: `The automatic source search failed: ${outcome.error}`,
+        action: 'Reload the page to search again.',
+        custom: false,
+      };
+  }
+}
+
 function routeMatches(route: string | undefined, pathname: string): boolean {
   if (!route) return true;
   if (route.endsWith('*')) return pathname.startsWith(route.slice(0, -1));
@@ -177,10 +262,12 @@ function routeMatches(route: string | undefined, pathname: string): boolean {
 /**
  * Owner-facing explanation for a non-editable element. Priority: an explicit
  * `data-astro-edit-locked-reason` on the element or an ancestor, then the
- * project's `lockedAreaMessages` configuration, then a per-status default.
+ * project's `lockedAreaMessages` configuration, then (with showDiscoveryReasons)
+ * the reason the automatic source search left the text unresolved, then a
+ * per-status default.
  */
 export function lockExplanation(
-  item: Pick<InventoryItem, 'element' | 'status'>,
+  item: Pick<InventoryItem, 'element' | 'status'> & { selector?: string },
   config: ClientEditorConfig,
   pathname = window.location.pathname,
 ): LockExplanation {
@@ -209,6 +296,10 @@ export function lockExplanation(
       action: entry.action?.trim() || fallback.action,
       custom: true,
     };
+  }
+  if (item.status === 'unresolved' && config.showDiscoveryReasons) {
+    const outcome = findDiscoveryOutcome(pathname, item.selector ?? selectorFor(item.element));
+    if (outcome) return formatDiscoveryExplanation(outcome, config);
   }
   return fallback;
 }

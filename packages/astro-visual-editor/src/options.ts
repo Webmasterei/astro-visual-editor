@@ -63,6 +63,11 @@ export interface AstroVisualEditorOptions {
    * assigned to a source and saved as policy rules. Hidden by default.
    */
   showEditorSetup?: boolean;
+  /**
+   * Explains in the lock hint why the automatic source search left a text
+   * protected. Off by default.
+   */
+  showDiscoveryReasons?: boolean;
 }
 
 export interface NormalizedOptions {
@@ -92,6 +97,7 @@ export interface NormalizedOptions {
   zeroStepTextLimit: number;
   markdownBodyMatch: 'substring' | 'whole';
   showEditorSetup: boolean;
+  showDiscoveryReasons: boolean;
 }
 
 const defaultTemplates: SectionTemplate[] = [
@@ -188,6 +194,7 @@ const defaults: NormalizedOptions = {
   zeroStepTextLimit: 60,
   markdownBodyMatch: 'substring',
   showEditorSetup: false,
+  showDiscoveryReasons: false,
 };
 
 function positiveInteger(value: number | undefined, fallback: number): number {
@@ -340,6 +347,7 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
     zeroStepTextLimit: options.zeroStepTextLimit ?? defaults.zeroStepTextLimit,
     markdownBodyMatch: options.markdownBodyMatch ?? defaults.markdownBodyMatch,
     showEditorSetup: options.showEditorSetup === true,
+    showDiscoveryReasons: options.showDiscoveryReasons === true,
   };
 
   validateSelectors('editableSelectors', normalized.editableSelectors);
@@ -396,6 +404,7 @@ export function toClientConfig(
     seoFields: options.seoFields,
     zeroStepTextLimit: options.zeroStepTextLimit,
     showEditorSetup: options.showEditorSetup,
+    showDiscoveryReasons: options.showDiscoveryReasons,
     remoteWarning,
   };
 }

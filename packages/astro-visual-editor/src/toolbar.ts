@@ -13,8 +13,11 @@ import {
 import { renderEditabilityPanel } from './client/editability-panel.js';
 import { renderFileDiffPanel, renderHistoryPanel } from './client/review-panels.js';
 import {
+  buildDiscoveryOutcome,
   regionIdFor,
+  registerDiscoveryOutcome,
   registerInferredSource,
+  registerZeroStepBatch,
   selectAutomaticCandidate,
   selectorFor,
   sourceFileFor,
@@ -120,6 +123,7 @@ const defaultConfig: ClientEditorConfig = {
   seoFields: [...SEO_FIELDS],
   zeroStepTextLimit: 60,
   showEditorSetup: false,
+  showDiscoveryReasons: false,
 };
 
 const emptyEditabilityPolicy: EditabilityPolicy = { version: 1, rules: [] };
@@ -431,6 +435,8 @@ export default defineToolbarApp({
     // literal matches into editable sources and safe structural matches into
     // generated regions, with no setup journey.
     let autoTextRequestId: string | undefined;
+    let autoTextRoute: string | undefined;
+    let autoTextSelectors: string[] = [];
     const autoRegionRequests = new Map<string, HTMLElement>();
     const autoRegionRules: SectionRegionRule[] = [];
     const zeroStepRoutes = new Set<string>();
@@ -990,15 +996,29 @@ export default defineToolbarApp({
       );
       if (unresolved.length > 0) {
         autoTextRequestId = `auto-${crypto.randomUUID()}`;
+        // Remember the route the batch belongs to; the answer may arrive after
+        // the page changed.
+        autoTextRoute = route;
+        const batch = config.showDiscoveryReasons
+          ? (() => {
+              const selectors = new Set(
+                registerZeroStepBatch(
+                  route,
+                  unresolved.map((item) => item.selector),
+                  config.zeroStepTextLimit,
+                ),
+              );
+              return unresolved.filter((item) => selectors.has(item.selector));
+            })()
+          : unresolved.slice(0, config.zeroStepTextLimit);
+        autoTextSelectors = batch.map((item) => item.selector);
         server.send(SOURCE_DISCOVERY_EVENT, {
           clientId,
           requestId: autoTextRequestId,
           route,
           selector: '',
           text: '',
-          batch: unresolved
-            .slice(0, config.zeroStepTextLimit)
-            .map((item) => ({ selector: item.selector, text: item.text })),
+          batch: batch.map((item) => ({ selector: item.selector, text: item.text })),
         });
       }
       if (!document.querySelector('[data-astro-edit-region], [data-astro-edit-sections]')) {
@@ -2269,6 +2289,15 @@ export default defineToolbarApp({
       }
     }
 
+    /** Redraws what shows a reason, once the automatic search has answered. */
+    function refreshDiscoveryReasons(): void {
+      if (editing?.isConnected && selectedKind === 'text') {
+        renderSelectionState(editing);
+        showElementControls(editing, true);
+      }
+      if (mode === 'setup') renderInventory();
+    }
+
     function selectionProtection(candidate: HTMLElement): {
       state: 'unlocked' | 'locked' | 'protected';
       reason: string;
@@ -2285,7 +2314,11 @@ export default defineToolbarApp({
           ? 'unresolved'
           : classifyElement(candidate, config, editabilityPolicy).status;
         const explanation = lockExplanation(
-          { element: candidate, status: status === 'editable' ? 'excluded' : status },
+          {
+            element: candidate,
+            status: status === 'editable' ? 'excluded' : status,
+            selector: selectorFor(candidate),
+          },
           config,
         );
         return {
@@ -4425,14 +4458,35 @@ export default defineToolbarApp({
       if (response.clientId !== clientId) return;
       if (response.requestId === autoTextRequestId) {
         autoTextRequestId = undefined;
-        if (!response.success || !response.results) return;
+        const discoveryRoute = autoTextRoute;
+        if (!response.success || !response.results) {
+          if (config.showDiscoveryReasons && discoveryRoute) {
+            for (const selector of autoTextSelectors)
+              registerDiscoveryOutcome(discoveryRoute, selector, {
+                kind: 'failed',
+                error: response.error ?? 'Source discovery failed.',
+              });
+            refreshDiscoveryReasons();
+          }
+          return;
+        }
         let registered = 0;
         for (const entry of response.results) {
           // Only a single occurrence in the whole source tree (or the single
           // one in the route's own file, with routeField) is safe to accept
           // without asking; anything else keeps the confirm flow.
           const candidate = selectAutomaticCandidate(entry.candidates);
-          if (!candidate) continue;
+          if (!candidate) {
+            if (config.showDiscoveryReasons && discoveryRoute) {
+              const outcome = buildDiscoveryOutcome(
+                entry,
+                response.searchedFiles ?? 0,
+                response.truncated === true,
+              );
+              if (outcome) registerDiscoveryOutcome(discoveryRoute, entry.selector, outcome);
+            }
+            continue;
+          }
           registerInferredSource(window.location.pathname, entry.selector, {
             filePath: candidate.filePath,
             sourcePath: candidate.sourcePath,
@@ -4444,6 +4498,7 @@ export default defineToolbarApp({
           renderNavigator();
           if (mode === 'setup') renderInventory();
         }
+        if (config.showDiscoveryReasons) refreshDiscoveryReasons();
         return;
       }
       if (response.requestId !== sourceDiscoveryRequestId) return;

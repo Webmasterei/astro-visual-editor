@@ -207,3 +207,38 @@ test('selects a table cell like other inventoried text', async ({ page }) => {
   await inspector.getByRole('tab', { name: 'Advanced' }).click();
   await expect(inspector.locator('.inspector-file')).toHaveText('src/pages/guides/[...slug].astro');
 });
+
+test('showDiscoveryReasons explains why a text stays protected', async ({ page }) => {
+  await openGuide(page, '/guides/welcome/');
+  const { toolbar } = await enableEditor(page);
+  // The eyebrow resolves in the same zero-step pass, so once it is unlocked
+  // the pass has answered for the other texts too.
+  await expect
+    .poll(async () => page.locator('main p.eyebrow').getAttribute('data-astro-ve-protection'), {
+      timeout: 10_000,
+    })
+    .toBe('unlocked');
+  const inspector = toolbar.locator('.selection-inspector');
+  const lockCard = inspector.locator('.selection-lock-card');
+
+  // Only occurs inside the word "Guidelines" of a Markdown body.
+  await page.locator('main p.crumb').dispatchEvent('click');
+  await expect(inspector).toBeVisible();
+  await expect(lockCard).toContainText('inside a longer word');
+
+  // Assembled from parts in code, so no source file holds it.
+  await page.locator('main p.stamp').dispatchEvent('click');
+  await expect(lockCard).toContainText('does not occur literally in any of the');
+
+  // The same paragraph twice in the route's own file.
+  await openGuide(page, '/guides/second/');
+  await enableEditor(page);
+  await expect
+    .poll(async () => page.locator('main p.eyebrow').getAttribute('data-astro-ve-protection'), {
+      timeout: 10_000,
+    })
+    .toBe('unlocked');
+  await page.locator('main p', { hasText: 'Read this line twice.' }).first().dispatchEvent('click');
+  await expect(lockCard).toContainText('occurs 2 times in one source file');
+  await expect(lockCard).toContainText('2 of them are in this page’s own file');
+});

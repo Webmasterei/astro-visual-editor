@@ -145,6 +145,8 @@ export interface ClientEditorConfig {
   zeroStepTextLimit: number;
   /** Shows the Editor Setup button when the user may also manage editability. */
   showEditorSetup: boolean;
+  /** Explains in the lock hint why the automatic source search left a text protected. */
+  showDiscoveryReasons: boolean;
   remoteWarning?: string;
 }
 
@@ -293,12 +295,23 @@ export interface SourceCandidate {
   routeFieldMatch?: boolean;
 }
 
+export interface SourceDiscoveryBatchResult {
+  selector: string;
+  candidates: SourceCandidate[];
+  /** With showDiscoveryReasons: all candidates before the 20-entry cut. */
+  candidateCount?: number;
+  /** With showDiscoveryReasons: distinct files among all candidates. */
+  fileCount?: number;
+  /** With showDiscoveryReasons: Markdown body occurrences rejected by markdownBodyMatch 'whole'. */
+  partialMatchCount?: number;
+}
+
 export interface SourceDiscoveryResponse extends ClientMessage {
   requestId: string;
   success: boolean;
   candidates?: SourceCandidate[];
   /** Batch-mode results, one entry per requested selector. */
-  results?: Array<{ selector: string; candidates: SourceCandidate[] }>;
+  results?: SourceDiscoveryBatchResult[];
   searchedFiles?: number;
   truncated?: boolean;
   error?: string;
