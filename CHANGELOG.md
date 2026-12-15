@@ -4,6 +4,14 @@ All notable changes to this project will be documented here.
 
 The project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- Editor Setup source dialog names each candidate's file and field path and
+  preselects none. Use selected source stays disabled until a candidate is
+  chosen.
+
 ## 0.1.0-beta.7.wp.2 - 2026-12-14
 
 ### Added

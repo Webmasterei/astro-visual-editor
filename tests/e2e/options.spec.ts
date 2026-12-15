@@ -233,12 +233,85 @@ test('showDiscoveryReasons explains why a text stays protected', async ({ page }
   // The same paragraph twice in the route's own file.
   await openGuide(page, '/guides/second/');
   await enableEditor(page);
+  // The eyebrow of this page is ambiguous (see the source dialog test), so the
+  // heading, owned by the route's file, marks the end of the pass.
   await expect
-    .poll(async () => page.locator('main p.eyebrow').getAttribute('data-astro-ve-protection'), {
+    .poll(async () => page.locator('main h1').getAttribute('data-astro-ve-protection'), {
       timeout: 10_000,
     })
     .toBe('unlocked');
   await page.locator('main p', { hasText: 'Read this line twice.' }).first().dispatchEvent('click');
   await expect(lockCard).toContainText('occurs 2 times in one source file');
   await expect(lockCard).toContainText('2 of them are in this page’s own file');
+});
+
+test('source dialog names file and field path and preselects nothing', async ({ page }) => {
+  const originalWelcome = await readFile(welcomeSource, 'utf8');
+  const originalSecond = await readFile(secondSource, 'utf8');
+  try {
+    await openGuide(page, '/guides/second/');
+    const { toolbar, workbench } = await enableEditor(page);
+    const eyebrow = page.locator('main p.eyebrow');
+    await expect(eyebrow).toHaveText('Field guide');
+    // The heading is owned by this route's file and unlocks on its own. The
+    // eyebrow stays locked: two candidates carry a route-field match.
+    await expect
+      .poll(async () => page.locator('main h1').getAttribute('data-astro-ve-protection'), {
+        timeout: 10_000,
+      })
+      .toBe('unlocked');
+    expect(await eyebrow.getAttribute('data-astro-ve-protection')).not.toBe('unlocked');
+
+    await workbench.locator('.setup-toggle').click();
+    const manager = workbench.locator('details.manage-text');
+    if (await manager.count()) {
+      await manager.evaluate((element: HTMLDetailsElement) => {
+        element.open = true;
+      });
+    }
+    const row = workbench
+      .locator('article.inventory-item.status-unresolved')
+      .filter({ has: page.locator('.inventory-copy', { hasText: 'Field guide' }) })
+      .first();
+    await row.locator('.discover-source').click();
+
+    const dialog = toolbar.getByRole('dialog', { name: 'Which source owns this text?' });
+    await expect(dialog).toBeVisible();
+    const candidates = dialog.locator('.source-candidate');
+    await expect(candidates).toHaveCount(3);
+    const files = await candidates.locator('strong').allTextContents();
+    expect([...files].sort()).toEqual([
+      'src/content/guides/second.md',
+      'src/content/guides/second.md',
+      'src/content/guides/welcome.md',
+    ]);
+    const locations = (await candidates.locator('small').allTextContents()).join('\n');
+    expect(locations).toContain('frontmatter.eyebrow');
+    expect(locations).toContain('frontmatter.navLabel');
+    expect(await dialog.textContent()).not.toContain('Project source');
+    await expect(dialog.locator('input[name="source-candidate"]:checked')).toHaveCount(0);
+    await expect(dialog.locator('.confirm-source')).toBeDisabled();
+
+    await candidates
+      .filter({ hasText: 'src/content/guides/second.md' })
+      .filter({ hasText: 'frontmatter.eyebrow' })
+      .locator('input')
+      .check();
+    await expect(dialog.locator('.confirm-source')).toBeEnabled();
+    await dialog.getByRole('button', { name: 'Use selected source' }).click();
+
+    const policy = toolbar.getByRole('dialog', { name: 'Save these editor choices?' });
+    await expect(policy).toBeVisible();
+    await expect(policy.locator('.policy-diff-list')).toContainText('src/content/guides/second.md');
+    await expect(policy.locator('.policy-diff-list')).toContainText('frontmatter.eyebrow');
+    await policy.getByRole('button', { name: 'Keep editing' }).click();
+
+    expect(await readFile(welcomeSource, 'utf8')).toBe(originalWelcome);
+    expect(await readFile(secondSource, 'utf8')).toBe(originalSecond);
+  } finally {
+    await restoreFiles(page, [
+      [welcomeSource, originalWelcome],
+      [secondSource, originalSecond],
+    ]);
+  }
 });
