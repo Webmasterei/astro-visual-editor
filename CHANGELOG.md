@@ -4,6 +4,23 @@ All notable changes to this project will be documented here.
 
 The project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- Saving a value in Markdown/MDX frontmatter or in a YAML file writes only that
+  value. Every other byte stays as it was: the spacing of flow lists and flow
+  mappings, quoting, comments and line endings. Before, one edit could turn
+  `[a, b]` into `[ a, b ]` across the whole file.
+- A text that YAML would read as another type (`true`, `12`, an empty text) is
+  quoted. A value that an alias repeats elsewhere is refused instead of
+  changing both places.
+- Adding or removing an SEO field, and filling an empty value, still rewrite the
+  block. They are refused with the line number when that would reformat a line
+  the change does not touch.
+
+Reordering sections in a YAML file still rewrites and reformats that file.
+
 ## 0.1.0-beta.7.wp.3 - 2026-12-14
 
 Fork release based on 0.1.0-beta.7, following 0.1.0-beta.7.wp.2.

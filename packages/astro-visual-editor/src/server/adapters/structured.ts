@@ -3,6 +3,7 @@ import { parseDocument } from 'yaml';
 import { createHash } from 'node:crypto';
 import type { SectionsEditorChange, TextEditorChange } from '../../shared/types.js';
 import { pathParts } from './shared.js';
+import { rewriteYamlDocument, tryApplyYamlScalarEdits } from './yaml-source.js';
 
 export function applyJsonText(source: string, change: TextEditorChange): string {
   if (!change.sourcePath) {
@@ -48,8 +49,10 @@ export function applyYamlText(source: string, change: TextEditorChange): string 
   if (String(current ?? '') !== change.oldText) {
     throw new Error(`YAML value changed before commit: ${change.sourcePath}.`);
   }
-  document.setIn(path, change.newText);
-  return document.toString({ lineWidth: 0 });
+  return (
+    tryApplyYamlScalarEdits(source, [{ path, value: change.newText }]) ??
+    rewriteYamlDocument(source, (target) => target.setIn(path, change.newText), change.filePath)
+  );
 }
 
 function sourceKey(value: unknown): string {

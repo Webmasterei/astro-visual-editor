@@ -486,8 +486,10 @@ The SEO panel supports:
 
 For `.astro` owners, literal head elements are updated or inserted and the
 result is compiled before writing. For `.md` and `.mdx` owners, standard YAML
-frontmatter fields are updated. Length guidance is editorial and non-blocking;
-canonical URLs must be complete HTTP(S) URLs.
+frontmatter fields are updated. Changing a value leaves every other line as it
+is; adding or removing a field rewrites the block and is refused, with the line
+number, when that would reformat other lines. Length guidance is editorial and
+non-blocking; canonical URLs must be complete HTTP(S) URLs.
 
 If the route delegates metadata to a layout, expose every editable field as a
 unique literal route prop: `title`, `description`, `keywords`, `canonical`,
