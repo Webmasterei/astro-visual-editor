@@ -416,3 +416,56 @@ describe('discovery counts for the reasons', () => {
     expect(result.partialMatchCount).toBe(1);
   });
 });
+
+describe('route file in the batch answer', () => {
+  async function routeFileAnswer(
+    route: string,
+    automaticMatch?: 'any-file' | 'route-file',
+  ): Promise<Awaited<ReturnType<typeof discoverSources>>> {
+    const root = await mkdtemp(join(tmpdir(), 'ave-route-answer-'));
+    const sourceRoot = join(root, 'src');
+    await mkdir(join(sourceRoot, 'content'), { recursive: true });
+    await writeFile(
+      join(sourceRoot, 'content', 'own.md'),
+      '---\nroute: /own/\ntitle: Own title\n---\n',
+    );
+    const options = normalizeOptions({
+      routeField: {
+        field: 'route',
+        directories: ['src/content'],
+        ...(automaticMatch ? { automaticMatch } : {}),
+      },
+    });
+    return discoverSources(
+      root,
+      sourceRoot,
+      {
+        clientId: 'client',
+        requestId: 'request',
+        route,
+        selector: '',
+        text: '',
+        batch: [{ selector: 'h1', text: 'Own title' }],
+      },
+      options,
+      await buildRouteFileIndex(root, sourceRoot, options),
+    );
+  }
+
+  it('names the route file with automaticMatch route-file', async () => {
+    const answer = await routeFileAnswer('/own/', 'route-file');
+    expect(answer.routeFile).toBe('src/content/own.md');
+    expect(answer.results![0]!.candidates[0]).toMatchObject({ routeFieldMatch: true });
+  });
+
+  it('answers null for a route without a file', async () => {
+    const answer = await routeFileAnswer('/other/', 'route-file');
+    expect(answer.routeFile).toBeNull();
+    expect(answer.results![0]!.candidates).toHaveLength(1);
+  });
+
+  it('leaves the answer as it was without route-file', async () => {
+    expect(await routeFileAnswer('/own/')).not.toHaveProperty('routeFile');
+    expect(await routeFileAnswer('/own/', 'any-file')).not.toHaveProperty('routeFile');
+  });
+});

@@ -494,6 +494,9 @@ export async function discoverSources(
         })),
         searchedFiles: listing.files.length,
         truncated: listing.truncated,
+        ...(options.routeField?.automaticMatch === 'route-file'
+          ? { routeFile: routeFieldFile ?? null }
+          : {}),
       };
     }
     const candidates = sortCandidates(perQuery.get(request.selector) ?? []);

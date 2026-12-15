@@ -3,6 +3,7 @@ import type {
   DemoPage,
   EditableFileExtension,
   LockedAreaMessage,
+  RouteFieldAutomaticMatch,
   SectionTemplate,
   SeoField,
 } from './shared/types.js';
@@ -14,6 +15,11 @@ export interface RouteFieldOption {
   field: string;
   /** Project-relative directories inside srcDir whose files own a route. */
   directories: string[];
+  /**
+   * `any-file` (default) matches a text with a single candidate to any file;
+   * `route-file` matches only texts from the file that declares the route.
+   */
+  automaticMatch?: RouteFieldAutomaticMatch;
 }
 
 export interface AstroVisualEditorOptions {
@@ -282,6 +288,12 @@ function validateRouteField(option: RouteFieldOption | undefined): void {
   if (!Array.isArray(directories) || directories.length === 0 || directories.some(unsafe)) {
     throw new Error('routeField.directories must list project-relative directories.');
   }
+  if (
+    option.automaticMatch !== undefined &&
+    !['any-file', 'route-file'].includes(option.automaticMatch)
+  ) {
+    throw new Error('routeField.automaticMatch must be any-file or route-file.');
+  }
 }
 
 function validateSeoFields(fields: SeoField[] | undefined): void {
@@ -341,6 +353,9 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
           directories: Array.isArray(options.routeField.directories)
             ? [...options.routeField.directories]
             : [],
+          ...(options.routeField.automaticMatch !== undefined
+            ? { automaticMatch: options.routeField.automaticMatch }
+            : {}),
         }
       : defaults.routeField,
     seoFields: Array.isArray(options.seoFields) ? [...options.seoFields] : [...defaults.seoFields],
@@ -401,6 +416,7 @@ export function toClientConfig(
     canManageEditability,
     editabilityPolicyFile: options.editabilityPolicyFile,
     routeFieldEnabled: options.routeField !== undefined,
+    routeFieldAutomaticMatch: options.routeField?.automaticMatch ?? 'any-file',
     seoFields: options.seoFields,
     zeroStepTextLimit: options.zeroStepTextLimit,
     showEditorSetup: options.showEditorSetup,

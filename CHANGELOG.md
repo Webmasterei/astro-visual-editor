@@ -6,6 +6,15 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- `routeField.automaticMatch` option: with `'route-file'`, the automatic first
+  pass and Find source only accept a text from the file that declares the
+  current route; a single match in another file stays locked until it is
+  assigned in Editor Setup. A route without a file of its own gets no automatic
+  match. With `showDiscoveryReasons` the lock hint says so and names the page's
+  file. The default `'any-file'` is unchanged.
+
 ### Fixed
 
 - Saving a value in Markdown/MDX frontmatter or in a YAML file writes only that

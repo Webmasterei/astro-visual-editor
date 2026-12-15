@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatSourceCandidateLocation,
   selectAutomaticCandidate,
+  selectSetupCandidate,
 } from '../src/client/source-resolver.js';
 import { normalizeOptions } from '../src/options.js';
 import {
@@ -271,5 +272,48 @@ describe('formatSourceCandidateLocation', () => {
     expect(formatSourceCandidateLocation({ sourcePath: 'markdown:body:120', line: 12 })).toBe(
       'markdown:body:120 · line 12',
     );
+  });
+});
+
+describe('selectAutomaticCandidate with automaticMatch route-file', () => {
+  const foreign = candidate({ filePath: 'src/content/a.md' });
+  const own = candidate({ filePath: 'src/content/b.md', routeFieldMatch: true });
+
+  it('refuses a single candidate outside the route file', () => {
+    expect(selectAutomaticCandidate([foreign])).toBe(foreign);
+    expect(selectAutomaticCandidate([foreign], 'route-file')).toBeUndefined();
+  });
+
+  it('accepts the one candidate in the route file', () => {
+    expect(selectAutomaticCandidate([own], 'route-file')).toBe(own);
+    expect(selectAutomaticCandidate([foreign, own], 'route-file')).toBe(own);
+  });
+
+  it('refuses two candidates in the route file and an empty list', () => {
+    const second = candidate({ sourcePath: 'frontmatter.label', routeFieldMatch: true });
+    expect(selectAutomaticCandidate([own, second], 'route-file')).toBeUndefined();
+    expect(selectAutomaticCandidate([], 'route-file')).toBeUndefined();
+  });
+});
+
+describe('selectSetupCandidate', () => {
+  const likely = candidate({ filePath: 'src/content/a.md' });
+  const other = candidate({ filePath: 'src/content/c.md' });
+  const exact = candidate({ filePath: 'src/content/b.md', confidence: 'exact' });
+
+  it('takes the single exact or the single candidate by default', () => {
+    expect(selectSetupCandidate([likely, exact])).toBe(exact);
+    expect(selectSetupCandidate([likely])).toBe(likely);
+    expect(selectSetupCandidate([likely, other])).toBeUndefined();
+    expect(selectSetupCandidate([exact, { ...exact, line: 9 }])).toBeUndefined();
+    expect(selectSetupCandidate([])).toBeUndefined();
+  });
+
+  it('takes only the route file with route-file', () => {
+    const own = { ...exact, routeFieldMatch: true };
+    expect(selectSetupCandidate([likely], 'route-file')).toBeUndefined();
+    expect(selectSetupCandidate([exact], 'route-file')).toBeUndefined();
+    expect(selectSetupCandidate([own], 'route-file')).toBe(own);
+    expect(selectSetupCandidate([likely, own], 'route-file')).toBe(own);
   });
 });

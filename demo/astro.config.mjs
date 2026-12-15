@@ -4,11 +4,17 @@ import visualEditor from '@opacedev/astro-visual-editor';
 
 // The options profile (AVE_DEMO_PROFILE=options) turns on opt-in options that
 // change discovery; the default profile keeps the upstream behaviour the main
-// Playwright suite describes.
+// Playwright suite describes. The route-file profile is the same with automatic
+// matching limited to the file that declares the route.
+const profile = process.env.AVE_DEMO_PROFILE;
 const optionsProfile =
-  process.env.AVE_DEMO_PROFILE === 'options'
+  profile === 'options' || profile === 'route-file'
     ? {
-        routeField: { field: 'route', directories: ['src/content/guides'] },
+        routeField: {
+          field: 'route',
+          directories: ['src/content/guides'],
+          ...(profile === 'route-file' ? { automaticMatch: 'route-file' } : {}),
+        },
         seoFields: ['title', 'description'],
         markdownBodyMatch: 'whole',
         showEditorSetup: true,

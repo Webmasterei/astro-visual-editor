@@ -187,6 +187,10 @@ const defaultExplanations: Record<Exclude<InventoryStatus, 'editable'>, LockExpl
   },
 };
 
+const formatTimes = (count: number): string => (count === 1 ? 'once' : `${count} times`);
+const formatSourceFiles = (count: number): string =>
+  count === 1 ? 'one source file' : `${count} source files`;
+
 /**
  * Owner-facing sentences for the reasons the automatic source search keeps a
  * text protected. Only used with showDiscoveryReasons.
@@ -219,8 +223,7 @@ export function formatDiscoveryExplanation(
         custom: false,
       };
     case 'ambiguous': {
-      const files =
-        outcome.fileCount === 1 ? 'one source file' : `${outcome.fileCount} source files`;
+      const files = formatSourceFiles(outcome.fileCount);
       let summary = `This exact text occurs ${outcome.candidateCount} times in ${files}, so the editor cannot tell which occurrence is shown here.`;
       if (config.routeFieldEnabled) {
         summary +=
@@ -230,6 +233,16 @@ export function formatDiscoveryExplanation(
       }
       return { summary, action: setupAction, custom: false };
     }
+    case 'outside-route-file': {
+      const occurrences = `${formatTimes(outcome.candidateCount)} in ${formatSourceFiles(outcome.fileCount)}`;
+      return {
+        summary: outcome.routeFile
+          ? `This text is not in this page’s own file (${outcome.routeFile}). It occurs ${occurrences}, and only the page’s own file is matched automatically.`
+          : `This page has no source file of its own, so none of its texts is matched automatically. This text occurs ${occurrences}.`,
+        action: setupAction,
+        custom: false,
+      };
+    }
     case 'not-found':
       return {
         summary: `This text does not occur literally in any of the ${outcome.searchedFileCount} searched source files.${outcome.truncated ? ' The search stopped at its file limit, so some files were not searched.' : ''}`,
@@ -237,7 +250,7 @@ export function formatDiscoveryExplanation(
         custom: false,
       };
     case 'partial-word': {
-      const times = outcome.partialMatchCount === 1 ? 'once' : `${outcome.partialMatchCount} times`;
+      const times = formatTimes(outcome.partialMatchCount);
       return {
         summary: `This text occurs only inside a longer word or sentence of Markdown body text (${times}), which markdownBodyMatch: 'whole' does not accept.`,
         action: defaultExplanations.unresolved.action,

@@ -1,6 +1,7 @@
 import type {
   ClientEditorConfig,
   EditabilityPolicy,
+  RouteFieldAutomaticMatch,
   SourceCandidate,
   SourceDiscoveryBatchResult,
 } from '../shared/types.js';
@@ -13,14 +14,27 @@ export function routeFallback(pathname: string): string {
 /**
  * Zero-step acceptance: a single candidate in the whole source tree, or else
  * the one candidate the routeField option assigns to this route. Anything
- * else stays ambiguous and keeps the confirm flow.
+ * else stays ambiguous and keeps the confirm flow. With 'route-file' a single
+ * candidate in another file is not accepted either.
  */
 export function selectAutomaticCandidate(
   candidates: SourceCandidate[],
+  automaticMatch: RouteFieldAutomaticMatch = 'any-file',
 ): SourceCandidate | undefined {
-  if (candidates.length === 1) return candidates[0];
+  if (automaticMatch === 'any-file' && candidates.length === 1) return candidates[0];
   const routeOwned = candidates.filter((candidate) => candidate.routeFieldMatch);
   return routeOwned.length === 1 ? routeOwned[0] : undefined;
+}
+
+/** The candidate "Find source" assigns without showing the dialog. */
+export function selectSetupCandidate(
+  candidates: SourceCandidate[],
+  automaticMatch: RouteFieldAutomaticMatch = 'any-file',
+): SourceCandidate | undefined {
+  if (automaticMatch === 'route-file') return selectAutomaticCandidate(candidates, automaticMatch);
+  const exact = candidates.filter((candidate) => candidate.confidence === 'exact');
+  if (exact.length === 1) return exact[0];
+  return candidates.length === 1 ? candidates[0] : undefined;
 }
 
 /** Shown when a source has no structured path, as in the inspector. */
@@ -92,6 +106,13 @@ export type DiscoveryOutcome =
       fileCount: number;
       routeFileCandidateCount: number;
     }
+  | {
+      kind: 'outside-route-file';
+      candidateCount: number;
+      fileCount: number;
+      /** Missing when the route has no single file of its own. */
+      routeFile?: string;
+    }
   | { kind: 'not-found'; searchedFileCount: number; truncated: boolean }
   | { kind: 'partial-word'; partialMatchCount: number }
   | { kind: 'failed'; error: string };
@@ -127,19 +148,47 @@ export function registerZeroStepBatch(route: string, selectors: string[], limit:
   return batch;
 }
 
+/** What the automatic pass accepted for the route, from the options and the server answer. */
+export interface DiscoveryContext {
+  automaticMatch?: RouteFieldAutomaticMatch;
+  routeFile?: string | null;
+}
+
+/** Counts from before the server's cut, else those of the delivered candidates. */
+function countCandidates(entry: SourceDiscoveryBatchResult): {
+  candidateCount: number;
+  fileCount: number;
+} {
+  return {
+    candidateCount: entry.candidateCount ?? entry.candidates.length,
+    fileCount:
+      entry.fileCount ?? new Set(entry.candidates.map((candidate) => candidate.filePath)).size,
+  };
+}
+
 /** Undefined when selectAutomaticCandidate accepts the entry. */
 export function buildDiscoveryOutcome(
   entry: SourceDiscoveryBatchResult,
   searchedFileCount: number,
   truncated: boolean,
+  context: DiscoveryContext = {},
 ): DiscoveryOutcome | undefined {
-  if (selectAutomaticCandidate(entry.candidates)) return undefined;
+  if (selectAutomaticCandidate(entry.candidates, context.automaticMatch)) return undefined;
+  if (
+    context.automaticMatch === 'route-file' &&
+    entry.candidates.length > 0 &&
+    !entry.candidates.some((candidate) => candidate.routeFieldMatch)
+  ) {
+    return {
+      kind: 'outside-route-file',
+      ...countCandidates(entry),
+      ...(context.routeFile ? { routeFile: context.routeFile } : {}),
+    };
+  }
   if (entry.candidates.length >= 2) {
     return {
       kind: 'ambiguous',
-      candidateCount: entry.candidateCount ?? entry.candidates.length,
-      fileCount:
-        entry.fileCount ?? new Set(entry.candidates.map((candidate) => candidate.filePath)).size,
+      ...countCandidates(entry),
       routeFileCandidateCount: entry.candidates.filter((candidate) => candidate.routeFieldMatch)
         .length,
     };

@@ -21,6 +21,7 @@ import {
   registerInferredSource,
   registerZeroStepBatch,
   selectAutomaticCandidate,
+  selectSetupCandidate,
   selectorFor,
   sourceFileFor,
   sourceResolutionFor,
@@ -122,6 +123,7 @@ const defaultConfig: ClientEditorConfig = {
   canManageEditability: false,
   editabilityPolicyFile: 'astro-visual-editor.policy.json',
   routeFieldEnabled: false,
+  routeFieldAutomaticMatch: 'any-file',
   seoFields: [...SEO_FIELDS],
   zeroStepTextLimit: 60,
   showEditorSetup: false,
@@ -1688,9 +1690,7 @@ export default defineToolbarApp({
       const list = sourceDialog.querySelector<HTMLElement>('.source-candidate-list')!;
       list.replaceChildren();
       const confirm = sourceDialog.querySelector<HTMLButtonElement>('.confirm-source')!;
-      const exact = candidates.filter((candidate) => candidate.confidence === 'exact');
-      const automatic =
-        exact.length === 1 ? exact[0] : candidates.length === 1 ? candidates[0] : undefined;
+      const automatic = selectSetupCandidate(candidates, config.routeFieldAutomaticMatch);
       if (automatic && sourceDiscoveryItem) {
         const item = sourceDiscoveryItem;
         sourceDiscoveryItem = undefined;
@@ -4478,14 +4478,22 @@ export default defineToolbarApp({
         for (const entry of response.results) {
           // Only a single occurrence in the whole source tree (or the single
           // one in the route's own file, with routeField) is safe to accept
-          // without asking; anything else keeps the confirm flow.
-          const candidate = selectAutomaticCandidate(entry.candidates);
+          // without asking; anything else keeps the confirm flow. With
+          // automaticMatch 'route-file' only the route's own file counts.
+          const candidate = selectAutomaticCandidate(
+            entry.candidates,
+            config.routeFieldAutomaticMatch,
+          );
           if (!candidate) {
             if (config.showDiscoveryReasons && discoveryRoute) {
               const outcome = buildDiscoveryOutcome(
                 entry,
                 response.searchedFiles ?? 0,
                 response.truncated === true,
+                {
+                  automaticMatch: config.routeFieldAutomaticMatch,
+                  routeFile: response.routeFile,
+                },
               );
               if (outcome) registerDiscoveryOutcome(discoveryRoute, entry.selector, outcome);
             }
