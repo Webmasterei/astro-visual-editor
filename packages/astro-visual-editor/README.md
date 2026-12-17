@@ -343,7 +343,9 @@ visualEditor({
 ```
 
 Literal Astro head elements are updated/inserted and compiler-validated.
-Markdown/MDX SEO updates use YAML frontmatter.
+Markdown/MDX SEO updates use YAML frontmatter. Changing a value leaves every
+other line as it is. Adding or removing a field rewrites the block and is
+refused, with the line number, when that would reformat other lines.
 
 When a route delegates its head to a layout, each editable field must be
 exposed as a unique literal route prop: `title`, `description`, `keywords`,
