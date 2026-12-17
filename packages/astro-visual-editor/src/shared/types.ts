@@ -122,6 +122,12 @@ export interface LockedAreaMessage {
   action?: string;
 }
 
+/**
+ * Which file a text may be matched to without asking: any file with a single
+ * candidate, or only the file that declares the current route.
+ */
+export type RouteFieldAutomaticMatch = 'any-file' | 'route-file';
+
 export interface ClientEditorConfig {
   editableSelectors: string[];
   excludeSelectors: string[];
@@ -139,6 +145,8 @@ export interface ClientEditorConfig {
   editabilityPolicyFile: string;
   /** True when the routeField option prefers the route's own source file. */
   routeFieldEnabled: boolean;
+  /** Files the automatic matching accepts; 'any-file' without the routeField option. */
+  routeFieldAutomaticMatch: RouteFieldAutomaticMatch;
   /** SEO fields the dialog offers; the others stay hidden and unchanged. */
   seoFields: SeoField[];
   /** Texts sent in one zero-step discovery batch. */
@@ -314,6 +322,8 @@ export interface SourceDiscoveryResponse extends ClientMessage {
   results?: SourceDiscoveryBatchResult[];
   searchedFiles?: number;
   truncated?: boolean;
+  /** Batch mode with automaticMatch 'route-file': the route's own file, null without a single one. */
+  routeFile?: string | null;
   error?: string;
 }
 

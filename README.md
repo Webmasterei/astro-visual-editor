@@ -644,6 +644,28 @@ SEO frontmatter of the file that declares the route instead of guessing
 `src/pages/<route>.astro`. A route claimed by two files is refused with
 `Route … is claimed by …`.
 
+By default a text with a single candidate is also matched when that candidate
+is in another file, such as a label in code that happens to equal a value of
+another page. `automaticMatch: 'route-file'` limits automatic matching to the
+file that declares the route:
+
+```js
+visualEditor({
+  routeField: {
+    field: 'route',
+    directories: ['src/content/guides'],
+    automaticMatch: 'route-file', // default: 'any-file'
+  },
+});
+```
+
+Texts from any other file then stay locked, including shared components and
+values a page reads from another page's file. A route without a single file of
+its own gets no automatic match at all. **Find source** in Editor Setup shows the
+source dialog for such a text instead of assigning it directly. `fileMappings`,
+source annotations and saved policy rules take precedence and work as before.
+With `showDiscoveryReasons`, the lock hint names the page's own file.
+
 Accepted trade-off: with `routeField`, a text that also appears in another
 file (a shared component, a data file) is attributed to the route's own file
 when it appears there exactly once. Save-time validation still re-reads and
@@ -717,7 +739,12 @@ interface AstroVisualEditorOptions {
   allowRemoteDev?: boolean;
   editabilityRole?: 'owner' | 'editor'; // owner on loopback by default
   editabilityPolicyFile?: string; // project-root JSON manifest
-  routeField?: { field: string; directories: string[] }; // off by default
+  // off by default
+  routeField?: {
+    field: string;
+    directories: string[];
+    automaticMatch?: 'any-file' | 'route-file'; // any-file
+  };
   seoFields?: Array<
     'title' | 'description' | 'keywords' | 'canonical' | 'ogTitle' | 'ogDescription' | 'robots'
   >; // all by default

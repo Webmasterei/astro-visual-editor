@@ -9,8 +9,9 @@ const portOverridden = process.env.PW_PORT !== undefined;
 
 export default defineConfig({
   testDir: './tests/e2e',
-  // Runs in its own demo profile: playwright.options.config.ts.
-  testIgnore: /options\.spec\.ts/u,
+  // Run in their own demo profiles: playwright.options.config.ts and
+  // playwright.route-file.config.ts.
+  testIgnore: /(options|route-file)\.spec\.ts/u,
   globalSetup: './tests/e2e/global-setup.ts',
   fullyParallel: false,
   workers: 1,

@@ -291,3 +291,80 @@ describe('lockExplanation with discovery reasons', () => {
     expect(result.summary).toContain('other content inside it');
   });
 });
+
+describe('discovery outcome with automaticMatch route-file', () => {
+  const context = { automaticMatch: 'route-file', routeFile: 'src/content/own.md' } as const;
+  const build = (
+    candidates: SourceCandidate[],
+    overrides: { partialMatchCount?: number; routeFile?: string | null } = {},
+  ) =>
+    buildDiscoveryOutcome(
+      { selector: 'p', candidates, partialMatchCount: overrides.partialMatchCount },
+      6,
+      false,
+      { ...context, ...('routeFile' in overrides ? { routeFile: overrides.routeFile } : {}) },
+    );
+
+  it('reports a single candidate outside the route file', () => {
+    expect(build([candidate('a.md', 1)])).toEqual({
+      kind: 'outside-route-file',
+      candidateCount: 1,
+      fileCount: 1,
+      routeFile: 'src/content/own.md',
+    });
+  });
+
+  it('counts several candidates outside the route file', () => {
+    expect(build([candidate('a.md', 1), candidate('b.md', 1)])).toMatchObject({
+      kind: 'outside-route-file',
+      candidateCount: 2,
+      fileCount: 2,
+    });
+  });
+
+  it('names no file for a route without one', () => {
+    const outcome = build([candidate('a.md', 1)], { routeFile: null });
+    expect(outcome).toEqual({ kind: 'outside-route-file', candidateCount: 1, fileCount: 1 });
+  });
+
+  it('keeps the other outcomes', () => {
+    expect(build([candidate('own.md', 1, true)])).toBeUndefined();
+    expect(build([candidate('own.md', 1, true), candidate('own.md', 4, true)])).toMatchObject({
+      kind: 'ambiguous',
+      routeFileCandidateCount: 2,
+    });
+    expect(build([], { partialMatchCount: 2 })).toEqual({
+      kind: 'partial-word',
+      partialMatchCount: 2,
+    });
+    expect(build([])).toMatchObject({ kind: 'not-found' });
+  });
+
+  it('says that only the page’s own file is matched', () => {
+    const text = formatDiscoveryExplanation(
+      {
+        kind: 'outside-route-file',
+        candidateCount: 1,
+        fileCount: 1,
+        routeFile: 'src/content/own.md',
+      },
+      setupConfig,
+    );
+    expect(text.summary).toBe(
+      'This text is not in this page’s own file (src/content/own.md). It occurs once in one source file, and only the page’s own file is matched automatically.',
+    );
+    expect(text.action).toContain('Find source');
+    expect(text.custom).toBe(false);
+  });
+
+  it('says that the page has no file of its own', () => {
+    const text = formatDiscoveryExplanation(
+      { kind: 'outside-route-file', candidateCount: 3, fileCount: 2 },
+      plainConfig,
+    );
+    expect(text.summary).toBe(
+      'This page has no source file of its own, so none of its texts is matched automatically. This text occurs 3 times in 2 source files.',
+    );
+    expect(text.action).toContain('developer');
+  });
+});

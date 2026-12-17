@@ -208,3 +208,26 @@ describe('showDiscoveryReasons', () => {
     ).toBe(true);
   });
 });
+
+describe('routeField.automaticMatch', () => {
+  const routeField = { field: 'route', directories: ['src/content/guides'] };
+
+  it('reaches the client config and defaults to any-file', () => {
+    const options = normalizeOptions({
+      routeField: { ...routeField, automaticMatch: 'route-file' },
+    });
+    expect(options.routeField).toEqual({ ...routeField, automaticMatch: 'route-file' });
+    expect(toClientConfig(options).routeFieldAutomaticMatch).toBe('route-file');
+
+    const withoutMatch = normalizeOptions({ routeField });
+    expect(withoutMatch.routeField).not.toHaveProperty('automaticMatch');
+    expect(toClientConfig(withoutMatch).routeFieldAutomaticMatch).toBe('any-file');
+    expect(toClientConfig(normalizeOptions()).routeFieldAutomaticMatch).toBe('any-file');
+  });
+
+  it('refuses an unknown value', () => {
+    expect(() =>
+      normalizeOptions({ routeField: { ...routeField, automaticMatch: 'all' as 'any-file' } }),
+    ).toThrow('routeField.automaticMatch must be any-file or route-file.');
+  });
+});
