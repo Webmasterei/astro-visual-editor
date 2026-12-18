@@ -2623,6 +2623,8 @@ export default defineToolbarApp({
 
     function openSectionInspector(section: HTMLElement): void {
       flushPendingText();
+      // A source value still loading must not report its timeout here.
+      resetSourceValueState();
       if (mode !== 'sections') setMode('sections');
       editing?.removeAttribute('data-astro-ve-selected');
       editing = section;
@@ -2951,7 +2953,10 @@ export default defineToolbarApp({
       }
       const { closeEditor = false, announce = false } = options;
       const inspectorOpen = !selectionInspector.hidden && !matchMedia('(max-width: 640px)').matches;
-      const newText = (inspectorOpen ? inspectorTextarea : textarea).value.trim();
+      const typedText = (inspectorOpen ? inspectorTextarea : textarea).value;
+      // A source value keeps its outer whitespace: the line break that ends a
+      // YAML block belongs to the value, and dropping it rewrites the header.
+      const newText = sourceValue && typedText.trim() ? typedText : typedText.trim();
       const selector = selectorFor(editing);
       const resolution = sourceResolutionFor(editing, config, editabilityPolicy);
       const filePath = resolution.filePath;
