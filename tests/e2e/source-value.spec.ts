@@ -171,3 +171,38 @@ test('opens the source value in the text dialog on a narrow screen', async ({ br
     await context.close();
   }
 });
+
+test('keeps the block style of a multi-line value', async ({ page }) => {
+  const originalNote = await readFile(noteSource, 'utf8');
+  // A folded block ends with a line break that belongs to the value. Dropping
+  // it would rewrite the block header as well (`>` to `>-`).
+  const blockNote = originalNote.replace(
+    `note: '${noteValue}'`,
+    'note: >\n  Read the [welcome guide](/guides/welcome/)\n  before you **start**.',
+  );
+  expect(blockNote).not.toBe(originalNote);
+  try {
+    await openGuide(page, '/guides/linked-note/');
+    // Writes the block and waits for the reload, before the editor opens.
+    await restoreFiles(page, [[noteSource, blockNote]]);
+    const { toolbar, workbench } = await enableEditor(page);
+    const note = page.locator('main p.note');
+    await expectUnlocked(note);
+    await note.dispatchEvent('click');
+    const textBox = toolbar.locator('#ave-inspector-text');
+    await expect(textBox).toHaveValue(`${noteValue}\n`);
+    await textBox.fill(`${editedValue}\n`);
+    await page.waitForTimeout(450);
+
+    await workbench.getByRole('button', { name: 'Open changes tray, 1 queued change' }).click();
+    await workbench.getByRole('button', { name: /Save and apply \(1\)/ }).click();
+    const review = toolbar.getByRole('dialog', { name: 'Save and apply' });
+    await expect(review).toBeVisible();
+    await review.getByRole('button', { name: 'Save and apply' }).dispatchEvent('click');
+
+    await expect.poll(async () => readFile(noteSource, 'utf8')).toContain('**begin**');
+    expect(await readFile(noteSource, 'utf8')).toMatch(/^note: >$/mu);
+  } finally {
+    await restoreFiles(page, [[noteSource, originalNote]]);
+  }
+});
