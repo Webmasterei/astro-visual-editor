@@ -128,6 +128,7 @@ const defaultConfig: ClientEditorConfig = {
   zeroStepTextLimit: 60,
   showEditorSetup: false,
   showDiscoveryReasons: false,
+  allowSourceValueEditing: false,
 };
 
 const emptyEditabilityPolicy: EditabilityPolicy = { version: 1, rules: [] };

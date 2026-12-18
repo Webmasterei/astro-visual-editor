@@ -1,9 +1,42 @@
 import { applyEdits, modify, parse as parseJsonc, printParseErrorCode } from 'jsonc-parser';
-import { parseDocument } from 'yaml';
+import { isScalar, parseDocument } from 'yaml';
 import { createHash } from 'node:crypto';
 import type { SectionsEditorChange, TextEditorChange } from '../../shared/types.js';
 import { pathParts } from './shared.js';
 import { rewriteYamlDocument, tryApplyYamlScalarEdits } from './yaml-source.js';
+
+/** A JSON text field as written; the value applyJsonText compares against. */
+export function readJsonFieldValue(source: string, sourcePath: string): string {
+  const errors: Array<{ error: number; offset: number; length: number }> = [];
+  const value = parseJsonc(source, errors, { allowTrailingComma: true });
+  if (errors.length > 0) {
+    throw new Error(`JSON source is invalid: ${printParseErrorCode(errors[0]!.error)}.`);
+  }
+  let current: unknown = value;
+  for (const part of pathParts(sourcePath)) {
+    if (typeof current !== 'object' || current === null || !(part in current)) {
+      throw new Error(`JSON field ${sourcePath} was not found.`);
+    }
+    current = (current as Record<string | number, unknown>)[part];
+  }
+  if (typeof current !== 'string') {
+    throw new Error(`JSON field ${sourcePath} is not a single text value.`);
+  }
+  return current;
+}
+
+/** A YAML text field as written; the value applyYamlText compares against. */
+export function readYamlFieldValue(source: string, sourcePath: string): string {
+  const document = parseDocument(source, { keepSourceTokens: true });
+  if (document.errors.length > 0)
+    throw new Error(`YAML source is invalid: ${document.errors[0]!.message}`);
+  const node = document.getIn(pathParts(sourcePath), true);
+  if (node === undefined) throw new Error(`YAML field ${sourcePath} was not found.`);
+  if (!isScalar(node) || typeof node.value !== 'string') {
+    throw new Error(`YAML field ${sourcePath} is not a single text value.`);
+  }
+  return node.value;
+}
 
 export function applyJsonText(source: string, change: TextEditorChange): string {
   if (!change.sourcePath) {

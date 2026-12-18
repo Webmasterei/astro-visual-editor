@@ -231,3 +231,14 @@ describe('routeField.automaticMatch', () => {
     ).toThrow('routeField.automaticMatch must be any-file or route-file.');
   });
 });
+
+describe('allowSourceValueEditing', () => {
+  it('is off by default and reaches the client config when turned on', () => {
+    expect(normalizeOptions().allowSourceValueEditing).toBe(false);
+    expect(normalizeOptions({ allowSourceValueEditing: true }).allowSourceValueEditing).toBe(true);
+    expect(toClientConfig(normalizeOptions()).allowSourceValueEditing).toBe(false);
+    expect(
+      toClientConfig(normalizeOptions({ allowSourceValueEditing: true })).allowSourceValueEditing,
+    ).toBe(true);
+  });
+});

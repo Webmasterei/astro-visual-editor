@@ -1,5 +1,11 @@
 import type { NormalizedOptions } from '../../options.js';
-import type { EditorChange, SeoField, SeoFieldCapability } from '../../shared/types.js';
+import type {
+  EditableFileExtension,
+  EditorChange,
+  SeoField,
+  SeoFieldCapability,
+  TextEditorChange,
+} from '../../shared/types.js';
 import {
   applyAstroSections,
   applyAstroSeo,
@@ -10,13 +16,63 @@ import {
   applyMarkdownSeo,
   applyMarkdownText,
   describeMarkdownSeoCapabilities,
+  readMarkdownFieldValue,
 } from './markdown.js';
 import {
   applyJsonSections,
   applyJsonText,
   applyYamlSections,
   applyYamlText,
+  readJsonFieldValue,
+  readYamlFieldValue,
 } from './structured.js';
+
+/** Files whose fields can be read and saved as source values. */
+export const SOURCE_VALUE_EXTENSIONS: readonly EditableFileExtension[] = [
+  '.md',
+  '.mdx',
+  '.json',
+  '.jsonc',
+  '.yaml',
+  '.yml',
+];
+
+/** The value of one field as written in the file, markup included. */
+export function readFieldValueWithAdapter(
+  source: string,
+  extension: string,
+  sourcePath: string,
+): string {
+  if (extension === '.md' || extension === '.mdx')
+    return readMarkdownFieldValue(source, sourcePath);
+  if (extension === '.json' || extension === '.jsonc')
+    return readJsonFieldValue(source, sourcePath);
+  if (extension === '.yaml' || extension === '.yml') return readYamlFieldValue(source, sourcePath);
+  throw new Error(`Source values are not supported for ${extension} files.`);
+}
+
+/**
+ * A source value replaces a whole field, so it needs the option, a structured
+ * field path and a file format with fields. The server refuses it otherwise,
+ * whatever the client sent.
+ */
+function validateSourceValueChange(
+  change: TextEditorChange,
+  extension: string,
+  options: NormalizedOptions,
+): void {
+  if (!options.allowSourceValueEditing) {
+    throw new Error('Source value edits are not enabled (allowSourceValueEditing).');
+  }
+  if (!change.sourcePath || change.sourcePath.startsWith('markdown:body:')) {
+    throw new Error(
+      `Source value edits need a structured data-astro-edit-path (${change.filePath}).`,
+    );
+  }
+  if (!SOURCE_VALUE_EXTENSIONS.includes(extension as EditableFileExtension)) {
+    throw new Error(`Source value edits are not supported for ${extension} files.`);
+  }
+}
 
 export async function describeSeoCapabilitiesWithAdapter(
   source: string,
@@ -53,6 +109,7 @@ export async function applyChangeWithAdapter(
     throw new Error(`SEO editing is not supported for ${extension} files.`);
   }
 
+  if (change.valueFormat === 'source') validateSourceValueChange(change, extension, options);
   if (extension === '.astro') return applyAstroText(source, change, options.allowUnsafeSourceText);
   if (extension === '.json' || extension === '.jsonc') return applyJsonText(source, change);
   if (extension === '.yaml' || extension === '.yml') return applyYamlText(source, change);
