@@ -58,6 +58,26 @@ async function restoreFiles(page: Page, files: Array<[string, string]>): Promise
   if (changed) await page.waitForEvent('load', { timeout: 5_000 }).catch(() => undefined);
 }
 
+/**
+ * On a narrow screen activation shows only the picker, not the workbench
+ * (same wait as enableEditor in editor.spec.ts).
+ */
+async function enableEditorOnPhone(page: Page): Promise<Locator> {
+  const toolbar = page.locator('astro-dev-toolbar').last();
+  const picker = toolbar.locator('.picker[data-open="true"]');
+  const opener = toolbar.getByRole('button', { name: 'Visual Editor', exact: true });
+  await opener.click();
+  const deadline = Date.now() + 2_000;
+  let opened = false;
+  while (!opened && Date.now() < deadline) {
+    opened = await picker.isVisible().catch(() => false);
+    if (!opened) await page.waitForTimeout(100);
+  }
+  if (!opened) await opener.evaluate((element: HTMLElement) => element.click());
+  await expect(picker).toBeVisible();
+  return toolbar;
+}
+
 function changedLines(before: string, after: string): Array<[string, string]> {
   const left = before.split('\n');
   const right = after.split('\n');
@@ -137,7 +157,7 @@ test('opens the source value in the text dialog on a narrow screen', async ({ br
   const page = await context.newPage();
   try {
     await openGuide(page, '/guides/linked-note/');
-    const { toolbar } = await enableEditor(page);
+    const toolbar = await enableEditorOnPhone(page);
     const note = page.locator('main p.note');
     await expectUnlocked(note);
     await note.tap();
