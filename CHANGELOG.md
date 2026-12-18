@@ -4,6 +4,24 @@ All notable changes to this project will be documented here.
 
 The project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `allowSourceValueEditing` option: an element with its own
+  `data-astro-edit-file` and `data-astro-edit-path` whose text holds links or
+  other markup is no longer protected. Selecting it, or a link inside it, loads
+  the field's value as written in the file into the text box (the inspector, or
+  the Edit text dialog on a narrow screen). The page keeps its rendered markup
+  until the change is saved.
+- The dev server reads that value on request, only within `srcDir` and the
+  allowed extensions, and only for text fields in Markdown/MDX frontmatter,
+  JSON and YAML.
+- A source-value change is refused when saving without the option, without a
+  structured field path, for Markdown body text and for `.astro` files.
+
+Without the option nothing changes.
+
 ## 0.1.0-beta.7.wp.4 - 2026-12-15
 
 Fork release based on 0.1.0-beta.7, following 0.1.0-beta.7.wp.3.
