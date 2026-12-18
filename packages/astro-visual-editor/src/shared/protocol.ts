@@ -11,6 +11,7 @@ import type {
   SessionStateRequest,
   SeoValues,
   SourceDiscoveryRequest,
+  SourceValueRequest,
   SectionDiscoveryRequest,
 } from './types.js';
 import { SEO_FIELDS } from './types.js';
@@ -43,7 +44,10 @@ function isEditorChange(value: unknown): value is EditorChange {
       value.newText.length <= 100_000 &&
       (value.selector === undefined || typeof value.selector === 'string') &&
       (value.sourcePath === undefined || typeof value.sourcePath === 'string') &&
-      (value.elementUid === undefined || isString(value.elementUid, 200))
+      (value.elementUid === undefined || isString(value.elementUid, 200)) &&
+      (value.valueFormat === undefined ||
+        value.valueFormat === 'rendered' ||
+        value.valueFormat === 'source')
     );
   }
 
@@ -189,6 +193,19 @@ export function parseSeoCapabilitiesRequest(value: unknown): SeoCapabilitiesRequ
     throw new Error('SEO capabilities request failed runtime validation.');
   }
   return value as unknown as SeoCapabilitiesRequest;
+}
+
+export function parseSourceValueRequest(value: unknown): SourceValueRequest {
+  if (
+    !isRecord(value) ||
+    !isString(value.clientId, 200) ||
+    !isString(value.requestId, 200) ||
+    !isString(value.filePath, 4_096) ||
+    !isString(value.sourcePath, 4_096)
+  ) {
+    throw new Error('Source value request failed runtime validation.');
+  }
+  return value as unknown as SourceValueRequest;
 }
 
 export function parseSectionDiscoveryRequest(

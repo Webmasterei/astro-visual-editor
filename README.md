@@ -581,6 +581,31 @@ routes. The editor shows this context before an edit is queued:
 
 These hints explain a supported mapping; they never bypass adapter validation.
 
+### Text with links or emphasis
+
+A field whose value renders with markup, such as a link or bold text, puts
+child elements inside the annotated element. Such an element stays protected by
+default, because replacing all of its text would drop the markup. With
+`allowSourceValueEditing: true`, an element that carries its own
+`data-astro-edit-file` and `data-astro-edit-path` is edited as the field's
+source value instead:
+
+```astro
+<p
+  data-astro-edit-file="src/content/guides/intro.md"
+  data-astro-edit-path="note"
+  set:html={renderInlineMarkdown(entry.data.note)}
+/>
+```
+
+Selecting the paragraph, or a link inside it, loads the value as written in the
+file (for example `Read the [guide](/guides/) first.`) into the text box. The
+page keeps showing the rendered text until the change is saved; Astro then
+reloads it. Only the element's own annotation counts, not one on an ancestor,
+and only text fields in Markdown/MDX frontmatter, JSON and YAML can be read.
+The server refuses a source-value change without the option, without a
+structured field path, for Markdown body text and for `.astro` files.
+
 ### Selector mappings
 
 ```js
@@ -752,6 +777,7 @@ interface AstroVisualEditorOptions {
   markdownBodyMatch?: 'substring' | 'whole'; // substring by default
   showEditorSetup?: boolean; // false
   showDiscoveryReasons?: boolean; // false
+  allowSourceValueEditing?: boolean; // false
 }
 ```
 
@@ -793,6 +819,10 @@ text under `markdownBodyMatch: 'whole'`, or the search is still running or
 failed. A `data-astro-edit-locked-reason` attribute and a matching
 `lockedAreaMessages` entry take precedence over these reasons. Off by default;
 without it the server answers and the editor reads as before.
+
+`allowSourceValueEditing: true` edits an annotated text with nested markup as
+the source value of its field (see "Text with links or emphasis"). Off by
+default; without it such a text stays protected as before.
 
 `allowUnsafeSourceText` permits raw markup insertion into literal Astro text
 nodes. It is an expert escape hatch and remains off by default. The normal mode

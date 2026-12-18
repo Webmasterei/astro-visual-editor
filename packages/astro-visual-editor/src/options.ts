@@ -74,6 +74,12 @@ export interface AstroVisualEditorOptions {
    * protected. Off by default.
    */
   showDiscoveryReasons?: boolean;
+  /**
+   * Opt-in: an element with its own data-astro-edit-file and
+   * data-astro-edit-path that contains links or other markup is edited as the
+   * field's source value in a text box. Off by default.
+   */
+  allowSourceValueEditing?: boolean;
 }
 
 export interface NormalizedOptions {
@@ -104,6 +110,7 @@ export interface NormalizedOptions {
   markdownBodyMatch: 'substring' | 'whole';
   showEditorSetup: boolean;
   showDiscoveryReasons: boolean;
+  allowSourceValueEditing: boolean;
 }
 
 const defaultTemplates: SectionTemplate[] = [
@@ -201,6 +208,7 @@ const defaults: NormalizedOptions = {
   markdownBodyMatch: 'substring',
   showEditorSetup: false,
   showDiscoveryReasons: false,
+  allowSourceValueEditing: false,
 };
 
 function positiveInteger(value: number | undefined, fallback: number): number {
@@ -363,6 +371,7 @@ export function normalizeOptions(options: AstroVisualEditorOptions = {}): Normal
     markdownBodyMatch: options.markdownBodyMatch ?? defaults.markdownBodyMatch,
     showEditorSetup: options.showEditorSetup === true,
     showDiscoveryReasons: options.showDiscoveryReasons === true,
+    allowSourceValueEditing: options.allowSourceValueEditing === true,
   };
 
   validateSelectors('editableSelectors', normalized.editableSelectors);
@@ -421,6 +430,7 @@ export function toClientConfig(
     zeroStepTextLimit: options.zeroStepTextLimit,
     showEditorSetup: options.showEditorSetup,
     showDiscoveryReasons: options.showDiscoveryReasons,
+    allowSourceValueEditing: options.allowSourceValueEditing,
     remoteWarning,
   };
 }

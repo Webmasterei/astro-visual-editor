@@ -1,4 +1,4 @@
-import { type Document, parseDocument } from 'yaml';
+import { type Document, isScalar, parseDocument } from 'yaml';
 import type {
   SeoEditorChange,
   SeoField,
@@ -60,6 +60,23 @@ function replaceFrontmatterScalars(
   const { block } = readFrontmatter(source);
   const replacement = tryApplyYamlScalarEdits(block.body, edits);
   return replacement === undefined ? undefined : replaceFrontmatterBody(source, block, replacement);
+}
+
+/**
+ * The value of one frontmatter text field as written, markup included. It is
+ * the value applyMarkdownText compares against when the field is saved.
+ */
+export function readMarkdownFieldValue(source: string, sourcePath: string): string {
+  if (sourcePath.startsWith('markdown:body:')) {
+    throw new Error(`Source values can only be read from frontmatter fields (${sourcePath}).`);
+  }
+  const path = pathParts(sourcePath.replace(/^frontmatter\./u, ''));
+  const node = readFrontmatter(source).document.getIn(path, true);
+  if (node === undefined) throw new Error(`Frontmatter field ${sourcePath} was not found.`);
+  if (!isScalar(node) || typeof node.value !== 'string') {
+    throw new Error(`Frontmatter field ${sourcePath} is not a single text value.`);
+  }
+  return node.value;
 }
 
 export function applyMarkdownText(source: string, change: TextEditorChange): string {

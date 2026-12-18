@@ -1,5 +1,6 @@
 ---
 import { getCollection, render } from 'astro:content';
+import { renderInlineMarkdown } from '../../lib/inline-markdown';
 
 export async function getStaticPaths() {
   const guides = await getCollection('guides');
@@ -34,6 +35,16 @@ const { Content } = await render(guide);
         <p class="stamp">{stamp}</p>
         <p class="eyebrow">{guide.data.eyebrow}</p>
         <h1>{guide.data.title}</h1>
+        {
+          guide.data.note && (
+            <p
+              class="note"
+              data-astro-edit-file={guide.filePath}
+              data-astro-edit-path="note"
+              set:html={renderInlineMarkdown(guide.data.note)}
+            />
+          )
+        }
         <table class="facts">
           <tbody>
             <tr><th scope="row">Entry format</th><td>Collection file</td></tr>

@@ -58,6 +58,12 @@ export interface BaseEditorChange {
   route: string;
 }
 
+/**
+ * What oldText and newText of a text change hold: the text the page shows
+ * (the default) or the value as written in the source field, markup included.
+ */
+export type TextValueFormat = 'rendered' | 'source';
+
 export interface TextEditorChange extends BaseEditorChange {
   kind: 'text';
   oldText: string;
@@ -68,6 +74,8 @@ export interface TextEditorChange extends BaseEditorChange {
   selector?: string;
   /** Required for JSON/YAML and recommended for frontmatter, e.g. hero.title. */
   sourcePath?: string;
+  /** Absent means 'rendered'. 'source' needs the allowSourceValueEditing option. */
+  valueFormat?: TextValueFormat;
 }
 
 export type SeoField =
@@ -155,6 +163,8 @@ export interface ClientEditorConfig {
   showEditorSetup: boolean;
   /** Explains in the lock hint why the automatic source search left a text protected. */
   showDiscoveryReasons: boolean;
+  /** Edits an annotated text with nested markup as its source value. */
+  allowSourceValueEditing: boolean;
   remoteWarning?: string;
 }
 
@@ -341,6 +351,23 @@ export interface SeoCapabilitiesRequest extends ClientMessage {
   filePath: string;
   /** Sent only with the routeField option: the server may answer for the route's own file. */
   route?: string;
+}
+
+/** Asks for the value of one field as it is written in the source file. */
+export interface SourceValueRequest extends ClientMessage {
+  requestId: string;
+  filePath: string;
+  sourcePath: string;
+}
+
+export interface SourceValueResponse extends ClientMessage {
+  requestId: string;
+  success: boolean;
+  filePath?: string;
+  sourcePath?: string;
+  /** The value a save compares against, markup included. */
+  value?: string;
+  error?: string;
 }
 
 export interface SeoCapabilitiesResponse extends ClientMessage {

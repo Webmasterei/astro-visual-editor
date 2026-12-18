@@ -20,6 +20,8 @@ const guides = defineCollection({
     eyebrow: z.string(),
     title: z.string(),
     description: z.string(),
+    // Inline Markdown (links, bold text); only the linked-note entry sets it.
+    note: z.string().optional(),
   }),
 });
 
