@@ -1,6 +1,12 @@
-import type { ClientEditorConfig, EditabilityPolicy, EditabilityRule } from '../shared/types.js';
+import type {
+  ClientEditorConfig,
+  EditabilityPolicy,
+  EditabilityRule,
+  TextValueFormat,
+} from '../shared/types.js';
 import {
   findDiscoveryOutcome,
+  findSourceValueOwner,
   selectorFor,
   sourceResolutionFor,
   type DiscoveryOutcome,
@@ -20,6 +26,8 @@ export interface InventoryItem {
   sourceReason: string;
   activeRule?: EditabilityRule;
   canAllow: boolean;
+  /** 'source' when the text is edited as its field's source value. */
+  valueFormat?: TextValueFormat;
 }
 
 function safeMatches(element: Element, selector: string): boolean {
@@ -125,6 +133,27 @@ export function classifyElement(
       status: 'excluded',
       reason: `The <${tagName}> element is not included by the current editability policy.`,
       canAllow: true,
+    };
+  }
+  // With allowSourceValueEditing an annotated text with nested markup is
+  // edited as a whole source value; the pieces inside it are not.
+  const sourceValueOwner = findSourceValueOwner(element, config);
+  if (sourceValueOwner && sourceValueOwner !== element) {
+    return {
+      ...base,
+      status: 'unsafe',
+      reason:
+        'This text is part of a longer value that is edited as source text. Select the surrounding text to edit it.',
+      canAllow: false,
+    };
+  }
+  if (sourceValueOwner === element) {
+    return {
+      ...base,
+      status: 'editable',
+      reason: 'Edited as its source value because it contains links or other markup.',
+      canAllow: true,
+      valueFormat: 'source',
     };
   }
   if (!element.hasAttribute('data-astro-editable') && element.children.length > 0) {

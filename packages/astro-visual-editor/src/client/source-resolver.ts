@@ -301,15 +301,54 @@ export function sourceFileFor(
   return sourceResolutionFor(element, config, policy).filePath;
 }
 
+/** The annotation attributes as on HTMLElement#dataset. */
+export interface SourceFieldAttributes {
+  astroEditFile?: string;
+  astroEditPath?: string;
+  astroVeGeneratedRegion?: string;
+}
+
+/** The field the element itself declares; undefined for generated regions. */
+export function findOwnSourceField(
+  dataset: SourceFieldAttributes,
+): { filePath: string; sourcePath: string } | undefined {
+  if (dataset.astroVeGeneratedRegion === 'true') return undefined;
+  const filePath = dataset.astroEditFile?.trim();
+  const sourcePath = dataset.astroEditPath?.trim();
+  return filePath && sourcePath ? { filePath, sourcePath } : undefined;
+}
+
+/**
+ * True when the option is on, the element declares its own field and it holds
+ * nested elements (links, emphasis): its text is then edited as the field's
+ * source value instead of on the page.
+ */
+export function isSourceValueTarget(
+  dataset: SourceFieldAttributes,
+  childElementCount: number,
+  enabled: boolean,
+): boolean {
+  return enabled && childElementCount > 0 && findOwnSourceField(dataset) !== undefined;
+}
+
+/** The nearest element (self included) edited as a source value, if any. */
+export function findSourceValueOwner(
+  element: HTMLElement,
+  config: Pick<ClientEditorConfig, 'allowSourceValueEditing'>,
+): HTMLElement | undefined {
+  if (!config.allowSourceValueEditing) return undefined;
+  const owner = element.closest<HTMLElement>('[data-astro-edit-file][data-astro-edit-path]');
+  if (!owner) return undefined;
+  return isSourceValueTarget(owner.dataset, owner.children.length, true) ? owner : undefined;
+}
+
 export function selectorFor(element: HTMLElement): string {
   if (element.id) return `#${CSS.escape(element.id)}`;
   const editableId = element.dataset.astroEditId;
   if (editableId) return `[data-astro-edit-id="${CSS.escape(editableId)}"]`;
-  const generatedRegion = element.dataset.astroVeGeneratedRegion === 'true';
-  const explicitFile = generatedRegion ? undefined : element.dataset.astroEditFile?.trim();
-  const explicitPath = generatedRegion ? undefined : element.dataset.astroEditPath?.trim();
-  if (explicitFile && explicitPath) {
-    return `[data-astro-edit-file="${CSS.escape(explicitFile)}"][data-astro-edit-path="${CSS.escape(explicitPath)}"]`;
+  const ownField = findOwnSourceField(element.dataset);
+  if (ownField) {
+    return `[data-astro-edit-file="${CSS.escape(ownField.filePath)}"][data-astro-edit-path="${CSS.escape(ownField.sourcePath)}"]`;
   }
   const sectionOwner = element.closest<HTMLElement>('[data-section]');
   const sectionId =

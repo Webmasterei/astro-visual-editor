@@ -20,11 +20,14 @@ import {
   registerDiscoveryOutcome,
   registerInferredSource,
   registerZeroStepBatch,
+  findSourceValueOwner,
+  isSourceValueTarget,
   selectAutomaticCandidate,
   selectSetupCandidate,
   selectorFor,
   sourceFileFor,
   sourceResolutionFor,
+  type SourceResolution,
 } from './client/source-resolver.js';
 import { pageSectionStyles, toolbarStyles } from './client/styles.js';
 import {
@@ -57,6 +60,8 @@ import {
   SECTION_DISCOVERY_RESULT_EVENT,
   SEO_CAPABILITIES_EVENT,
   SEO_CAPABILITIES_RESULT_EVENT,
+  SOURCE_VALUE_EVENT,
+  SOURCE_VALUE_RESULT_EVENT,
 } from './shared/events.js';
 import type {
   ClientEditorConfig,
@@ -82,6 +87,7 @@ import type {
   SaveResponse,
   SourceCandidate,
   SourceDiscoveryResponse,
+  SourceValueResponse,
   SectionDiscoveryResponse,
   SectionRegionCandidate,
   SectionRegionRule,
@@ -319,7 +325,7 @@ function descriptorLabel(descriptor: SectionDescriptor): string {
 function summary(change: EditorChange): ChangeSummary {
   if (change.kind === 'text')
     return {
-      title: 'Changed visible text',
+      title: change.valueFormat === 'source' ? 'Changed source text' : 'Changed visible text',
       description: changedTextDescription(change.oldText, change.newText),
       before: change.oldText,
       after: change.newText,
@@ -487,6 +493,12 @@ export default defineToolbarApp({
     let sectionCandidates: SectionRegionCandidate[] = [];
     let seoCapabilities: Record<SeoField, SeoFieldCapability> | undefined;
     let seoCapabilitiesRequestId: string | undefined;
+    // Source value editing (allowSourceValueEditing): the pending read of the
+    // selected element's field and the problem that keeps its text box locked.
+    let sourceValueRequestId: string | undefined;
+    let sourceValueTarget: HTMLElement | null = null;
+    let sourceValueProblem: string | undefined;
+    let sourceValueTimer: number | undefined;
     let setupPickerKind: 'text' | 'section' | undefined;
     let setupPickerTarget: HTMLElement | undefined;
     let setupPickerCandidates: HTMLElement[] = [];
@@ -540,6 +552,7 @@ export default defineToolbarApp({
                 <label for="ave-inspector-text">Content</label>
                 <textarea id="ave-inspector-text" required></textarea>
                 <p class="source-warning inspector-source-warning" hidden></p>
+                <p class="source-value-note inspector-source-value-note" hidden></p>
               </div>
             </details>
             <details class="setting-group text-setting" open>
@@ -615,7 +628,7 @@ export default defineToolbarApp({
       'aria-labelledby': 'ave-text-title',
       'aria-describedby': 'ave-text-file',
     });
-    textDialog.innerHTML = `<form method="dialog" class="dialog-body"><p class="eyebrow">Live page editing</p><h2 id="ave-text-title">Edit text</h2><p id="ave-text-file" class="dialog-file"></p><p class="source-warning" hidden></p><label for="ave-text-value">Content</label><textarea id="ave-text-value" required></textarea><p class="field-help">Changes appear immediately and stay local until you choose Save and apply.</p><div class="dialog-actions"><button class="secondary" value="cancel" type="submit">Close</button><button class="primary queue-text" type="button">Done</button></div></form>`;
+    textDialog.innerHTML = `<form method="dialog" class="dialog-body"><p class="eyebrow">Live page editing</p><h2 id="ave-text-title">Edit text</h2><p id="ave-text-file" class="dialog-file"></p><p class="source-warning" hidden></p><p class="source-value-note" hidden></p><label for="ave-text-value">Content</label><textarea id="ave-text-value" required></textarea><p class="field-help">Changes appear immediately and stay local until you choose Save and apply.</p><div class="dialog-actions"><button class="secondary" value="cancel" type="submit">Close</button><button class="primary queue-text" type="button">Done</button></div></form>`;
 
     const seoDialog = createElement('dialog', {
       'aria-labelledby': 'ave-seo-title',
@@ -730,6 +743,7 @@ export default defineToolbarApp({
     const textarea = textDialog.querySelector<HTMLTextAreaElement>('textarea')!;
     const textFile = textDialog.querySelector<HTMLElement>('.dialog-file')!;
     const sourceWarning = textDialog.querySelector<HTMLElement>('.source-warning')!;
+    const sourceValueNote = textDialog.querySelector<HTMLElement>('.source-value-note')!;
     const selectionInspector = panel.querySelector<HTMLElement>('.selection-inspector')!;
     const inspectorTextarea = panel.querySelector<HTMLTextAreaElement>('#ave-inspector-text')!;
     const inspectorName = panel.querySelector<HTMLElement>('.selection-name')!;
@@ -740,6 +754,9 @@ export default defineToolbarApp({
     const inspectorSourcePath = panel.querySelector<HTMLElement>('.inspector-source-path')!;
     const inspectorSelector = panel.querySelector<HTMLElement>('.inspector-selector')!;
     const inspectorSourceWarning = panel.querySelector<HTMLElement>('.inspector-source-warning')!;
+    const inspectorSourceValueNote = panel.querySelector<HTMLElement>(
+      '.inspector-source-value-note',
+    )!;
     const applySelectionButton = panel.querySelector<HTMLButtonElement>('.apply-selection')!;
     const cancelSelectionButton = panel.querySelector<HTMLButtonElement>('.cancel-selection')!;
     const resetSelectionButton = panel.querySelector<HTMLButtonElement>('.reset-selection')!;
@@ -1985,10 +2002,18 @@ export default defineToolbarApp({
       if (mode === 'sections') setupSectionControls();
     }
 
+    /**
+     * A text change the page can preview by setting its text. A source value
+     * holds markup as written; the page shows it only after saving.
+     */
+    function previewsOnPage(change: EditorChange): change is TextEditorChange {
+      return change.kind === 'text' && Boolean(change.selector) && change.valueFormat !== 'source';
+    }
+
     function revertVisual(changes: EditorChange[]): void {
       for (const change of [...changes].reverse()) {
-        if (change.kind === 'text' && change.selector) {
-          const element = document.querySelector<HTMLElement>(change.selector);
+        if (previewsOnPage(change)) {
+          const element = document.querySelector<HTMLElement>(change.selector!);
           // An inline-edited element IS the input; rewriting it destroys the
           // caret mid-word. Its content is already the live value.
           if (element && element.dataset.astroVeInlineEditing !== 'true')
@@ -2000,8 +2025,8 @@ export default defineToolbarApp({
 
     function applyVisual(changes: EditorChange[]): void {
       for (const change of changes) {
-        if (change.kind === 'text' && change.selector) {
-          const element = document.querySelector<HTMLElement>(change.selector);
+        if (previewsOnPage(change)) {
+          const element = document.querySelector<HTMLElement>(change.selector!);
           if (
             element &&
             element.dataset.astroVeInlineEditing !== 'true' &&
@@ -2027,8 +2052,8 @@ export default defineToolbarApp({
       previewFrame = requestAnimationFrame(() => {
         previewFrame = undefined;
         for (const change of queue.values()) {
-          if (change.kind !== 'text' || !change.selector) continue;
-          const element = document.querySelector<HTMLElement>(change.selector);
+          if (!previewsOnPage(change)) continue;
+          const element = document.querySelector<HTMLElement>(change.selector!);
           if (
             element &&
             element.dataset.astroVeInlineEditing !== 'true' &&
@@ -2269,6 +2294,7 @@ export default defineToolbarApp({
         .forEach((controls) => (controls.dataset.visible = 'false'));
       editing = null;
       editingOriginalText = '';
+      resetSourceValueState();
       selectedKind = null;
       selectionInspector.hidden = true;
       panel.dataset.hasSelection = 'false';
@@ -2377,6 +2403,7 @@ export default defineToolbarApp({
           .forEach((setting) => (setting.hidden = !editable));
         resetSelectionButton.hidden = !editable;
         applySelectionButton.hidden = true;
+        if (editable) renderSourceValueState(candidate);
       } else {
         selectionLockCard.hidden = true;
         applySelectionButton.hidden = false;
@@ -2399,7 +2426,17 @@ export default defineToolbarApp({
         !candidate.textContent?.trim()
       )
         return null;
-      return candidate;
+      // A link or emphasis inside a text edited as its source value selects
+      // the whole text.
+      return findSourceValueOwner(candidate, config) ?? candidate;
+    }
+
+    function isSourceValueElement(element: HTMLElement): boolean {
+      return isSourceValueTarget(
+        element.dataset,
+        element.children.length,
+        config.allowSourceValueEditing,
+      );
     }
 
     function textTargetLabel(candidate: HTMLElement): string {
@@ -2434,6 +2471,7 @@ export default defineToolbarApp({
         candidate.closest('[data-astro-ve-ui]')
       )
         return null;
+      candidate = findSourceValueOwner(candidate, config) ?? candidate;
       return classifyElement(candidate, config, editabilityPolicy).status === 'editable'
         ? candidate
         : null;
@@ -2455,29 +2493,47 @@ export default defineToolbarApp({
         `text:${sourceFileFor(candidate, config, editabilityPolicy)}:${selector}`,
       );
       const existing = queued?.kind === 'text' ? queued : undefined;
-      editingOriginalText = existing?.oldText ?? candidate.textContent?.trim() ?? '';
-      textarea.value = existing?.newText ?? candidate.textContent?.trim() ?? '';
+      // A source value comes from the file, never from the page text: the
+      // page shows the rendered result without its markup.
+      const sourceValue = isSourceValueElement(candidate);
+      const pageText = candidate.textContent?.trim() ?? '';
+      const initialText = sourceValue ? '' : pageText;
+      resetSourceValueState();
+      editingOriginalText = existing?.oldText ?? initialText;
+      textarea.value = existing?.newText ?? initialText;
       const resolution = sourceResolutionFor(candidate, config, editabilityPolicy);
       textFile.textContent = `${resolution.filePath}${resolution.sourcePath ? ` → ${resolution.sourcePath}` : ''}`;
       sourceWarning.hidden = !resolution.sharedRouteCount;
       sourceWarning.textContent = resolution.sharedRouteCount
         ? `Shared source: this edit will affect ${resolution.sharedRouteCount} routes.`
         : '';
+      const sourceValueCopy = sourceValue
+        ? `This text contains links or other markup. You are editing its source value from ${resolution.filePath} → ${resolution.sourcePath ?? ''}. Keep the markup as it is written; the page shows the result after saving.`
+        : '';
+      for (const note of [sourceValueNote, inspectorSourceValueNote]) {
+        note.textContent = sourceValueCopy;
+        note.hidden = !sourceValue;
+      }
       const protection = selectionProtection(candidate);
+      if (sourceValue && !existing && protection.state === 'unlocked')
+        requestSourceValue(candidate, resolution);
       if (matchMedia('(max-width: 640px)').matches && protection.state === 'unlocked') {
         textDialog.showModal();
-        textarea.focus();
-        textarea.select();
+        renderSourceValueState(candidate);
+        if (!textarea.disabled) {
+          textarea.focus();
+          textarea.select();
+        }
         return;
       }
       const label = textTargetLabel(candidate);
-      const value = existing?.newText ?? candidate.textContent?.trim() ?? '';
+      const value = existing?.newText ?? initialText;
       panel.dataset.hasSelection = 'true';
       selectionInspector.hidden = false;
       panelTitle.textContent = `Edit ${label.toLowerCase()}`;
       instructions.textContent = `${label} selected on the page.`;
       inspectorName.textContent = label;
-      inspectorPreview.textContent = compactLabel(value);
+      inspectorPreview.textContent = compactLabel(value || pageText);
       inspectorTextarea.value = value;
       inspectorFile.textContent = resolution.filePath;
       inspectorSourcePath.textContent = resolution.sourcePath ?? LITERAL_SOURCE_LABEL;
@@ -2499,6 +2555,70 @@ export default defineToolbarApp({
         inspectorTextarea.focus();
         inspectorTextarea.select();
       } else toggleSelectionLockButton.focus();
+    }
+
+    /** Forgets a pending source value read; its late answer is then ignored. */
+    function resetSourceValueState(): void {
+      if (sourceValueTimer !== undefined) clearTimeout(sourceValueTimer);
+      const locked = sourceValueRequestId !== undefined || sourceValueProblem !== undefined;
+      sourceValueTimer = undefined;
+      sourceValueRequestId = undefined;
+      sourceValueTarget = null;
+      sourceValueProblem = undefined;
+      for (const note of [sourceValueNote, inspectorSourceValueNote]) note.hidden = true;
+      if (!locked) return;
+      for (const input of [textarea, inspectorTextarea]) {
+        input.placeholder = '';
+        input.disabled = false;
+      }
+    }
+
+    /** Locks both text boxes while the selected source value loads or failed. */
+    function renderSourceValueState(candidate: HTMLElement): void {
+      if (candidate !== sourceValueTarget) return;
+      const loading = sourceValueRequestId !== undefined;
+      if (!loading && sourceValueProblem === undefined) return;
+      for (const input of [textarea, inspectorTextarea]) {
+        input.disabled = true;
+        input.placeholder = loading ? 'Loading the source value…' : '';
+      }
+      if (sourceValueProblem === undefined) return;
+      const action = 'Reload the page and select the text again.';
+      selectionLockCard.hidden = false;
+      selectionLockCard.querySelector('strong')!.textContent = 'Source value unavailable';
+      selectionLockCard.querySelector('span')!.textContent = sourceValueProblem;
+      const lockAction = selectionLockCard.querySelector<HTMLElement>('.lock-action')!;
+      lockAction.textContent = action;
+      lockAction.hidden = false;
+      // The phone dialog has no lock card; its note carries the problem.
+      sourceValueNote.textContent = `${sourceValueProblem} ${action}`;
+      sourceValueNote.hidden = false;
+    }
+
+    function failSourceValue(candidate: HTMLElement, problem: string): void {
+      sourceValueRequestId = undefined;
+      if (sourceValueTimer !== undefined) clearTimeout(sourceValueTimer);
+      sourceValueTimer = undefined;
+      sourceValueProblem = `The source value could not be loaded: ${problem}`;
+      renderSourceValueState(candidate);
+    }
+
+    /** Reads the field's value as written in its file (pattern of openSeo). */
+    function requestSourceValue(candidate: HTMLElement, resolution: SourceResolution): void {
+      const requestId = crypto.randomUUID();
+      sourceValueRequestId = requestId;
+      sourceValueTarget = candidate;
+      sourceValueProblem = undefined;
+      server.send(SOURCE_VALUE_EVENT, {
+        clientId,
+        requestId,
+        filePath: resolution.filePath,
+        sourcePath: resolution.sourcePath ?? '',
+      });
+      sourceValueTimer = window.setTimeout(() => {
+        if (sourceValueRequestId !== requestId) return;
+        failSourceValue(candidate, 'the dev server did not answer.');
+      }, config.requestTimeoutMs);
     }
 
     function openSectionInspector(section: HTMLElement): void {
@@ -2578,7 +2698,8 @@ export default defineToolbarApp({
       if (hovered) {
         const protection = selectionProtection(hovered);
         hovered.dataset.astroVeTextState = protection.state;
-        hovered.dataset.astroVeTextLabel = `${protection.state === 'unlocked' ? 'Edit' : protection.state === 'locked' ? 'Unlock' : 'Protected'} · ${textTargetLabel(hovered)}`;
+        const editVerb = isSourceValueElement(hovered) ? 'Edit source' : 'Edit';
+        hovered.dataset.astroVeTextLabel = `${protection.state === 'unlocked' ? editVerb : protection.state === 'locked' ? 'Unlock' : 'Protected'} · ${textTargetLabel(hovered)}`;
         hovered.style.cursor = protection.state === 'protected' ? 'not-allowed' : 'pointer';
         showElementControls(hovered);
       }
@@ -2714,6 +2835,12 @@ export default defineToolbarApp({
     }
 
     function startInlineEdit(candidate: HTMLElement, pointerEvent?: MouseEvent): void {
+      // A source value is edited in the text box only: typing on the page
+      // would replace its links and emphasis with plain text.
+      if (isSourceValueElement(candidate)) {
+        if (editing !== candidate) openTextEditor(candidate);
+        return;
+      }
       if (editing !== candidate) openTextEditor(candidate);
       if (candidate.dataset.astroVeInlineEditing === 'true') return;
       const block = candidate.closest<HTMLElement>('[data-astro-ve-section-active="true"]');
@@ -2815,6 +2942,9 @@ export default defineToolbarApp({
     function queueText(options: { closeEditor?: boolean; announce?: boolean } = {}): void {
       if (!editing) return;
       if (selectionProtection(editing).state !== 'unlocked') return;
+      // Nothing to compare against until the source value has arrived.
+      if (sourceValueRequestId !== undefined || sourceValueProblem !== undefined) return;
+      const sourceValue = isSourceValueElement(editing);
       if (textQueueTimer !== undefined) {
         clearTimeout(textQueueTimer);
         textQueueTimer = undefined;
@@ -2882,6 +3012,7 @@ export default defineToolbarApp({
             newText,
             sourcePath: resolution.sourcePath,
             elementUid,
+            ...(sourceValue ? { valueFormat: 'source' as const } : {}),
           };
           queue.set(key, change);
         }
@@ -2900,7 +3031,9 @@ export default defineToolbarApp({
         return;
       // During inline editing the element itself is the input; rewriting its
       // text here would reset the user's caret mid-word.
-      if (editing.dataset.astroVeInlineEditing !== 'true') editing.textContent = input.value;
+      // A source value holds markup as written; the page shows it after saving.
+      if (editing.dataset.astroVeInlineEditing !== 'true' && !isSourceValueElement(editing))
+        editing.textContent = input.value;
       inspectorPreview.textContent = compactLabel(input.value);
       if (textQueueTimer !== undefined) clearTimeout(textQueueTimer);
       textQueueTimer = window.setTimeout(() => queueText(), 320);
@@ -4110,8 +4243,10 @@ export default defineToolbarApp({
       const selector = selectorFor(editing);
       const resolution = sourceResolutionFor(editing, config, editabilityPolicy);
       const queued = queue.get(`text:${resolution.filePath}:${selector}`);
-      inspectorTextarea.value =
-        queued?.kind === 'text' ? queued.newText : (editing.textContent?.trim() ?? '');
+      const fallback = isSourceValueElement(editing)
+        ? editingOriginalText
+        : (editing.textContent?.trim() ?? '');
+      inspectorTextarea.value = queued?.kind === 'text' ? queued.newText : fallback;
       inspectorTextarea.focus();
       inspectorTextarea.select();
     });
@@ -4532,6 +4667,23 @@ export default defineToolbarApp({
         }
       }
       if (mode === 'setup') renderInventory();
+    });
+    server.on(SOURCE_VALUE_RESULT_EVENT, (response: SourceValueResponse) => {
+      if (response.clientId !== clientId || response.requestId !== sourceValueRequestId) return;
+      const target = sourceValueTarget;
+      if (!target || editing !== target) return;
+      if (!response.success || typeof response.value !== 'string') {
+        failSourceValue(target, response.error ?? 'the dev server sent no value.');
+        return;
+      }
+      resetSourceValueState();
+      sourceValueTarget = target;
+      editingOriginalText = response.value;
+      for (const input of [textarea, inspectorTextarea]) input.value = response.value;
+      for (const note of [sourceValueNote, inspectorSourceValueNote]) note.hidden = false;
+      const input = textDialog.open ? textarea : inspectorTextarea;
+      input.focus();
+      input.select();
     });
     server.on(SEO_CAPABILITIES_RESULT_EVENT, (response: SeoCapabilitiesResponse) => {
       if (response.clientId !== clientId || response.requestId !== seoCapabilitiesRequestId) return;

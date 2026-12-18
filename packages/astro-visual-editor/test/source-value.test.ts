@@ -6,6 +6,7 @@ import { normalizeOptions, type NormalizedOptions } from '../src/options.js';
 import { applyChangeWithAdapter, readFieldValueWithAdapter } from '../src/server/adapters/index.js';
 import { readMarkdownFieldValue } from '../src/server/adapters/markdown.js';
 import { readJsonFieldValue, readYamlFieldValue } from '../src/server/adapters/structured.js';
+import { findOwnSourceField, isSourceValueTarget } from '../src/client/source-resolver.js';
 import { readSourceValue } from '../src/server/source-value.js';
 import { parseSaveRequest, parseSourceValueRequest } from '../src/shared/protocol.js';
 import type { TextEditorChange } from '../src/shared/types.js';
@@ -314,5 +315,25 @@ Body.
     expect(changedLines(markdown, next)).toEqual([
       ["note: 'Read [the guide](/a/) first: now'", "note: 'Read [the guide](/a/) first: today'"],
     ]);
+  });
+});
+
+describe('client helpers for source values', () => {
+  const own = { astroEditFile: ' src/content/note.md ', astroEditPath: ' note ' };
+
+  it('reads the field an element declares itself', () => {
+    expect(findOwnSourceField(own)).toEqual({
+      filePath: 'src/content/note.md',
+      sourcePath: 'note',
+    });
+    expect(findOwnSourceField({ astroEditFile: 'src/content/note.md' })).toBeUndefined();
+    expect(findOwnSourceField({ ...own, astroVeGeneratedRegion: 'true' })).toBeUndefined();
+  });
+
+  it('edits an element as a source value only with the option, its own field and nested markup', () => {
+    expect(isSourceValueTarget(own, 2, true)).toBe(true);
+    expect(isSourceValueTarget(own, 0, true)).toBe(false);
+    expect(isSourceValueTarget(own, 2, false)).toBe(false);
+    expect(isSourceValueTarget({ astroEditFile: 'src/content/note.md' }, 2, true)).toBe(false);
   });
 });

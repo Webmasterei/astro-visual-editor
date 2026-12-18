@@ -216,6 +216,7 @@ export const toolbarStyles = String.raw`
   .dialog-body { padding: 20px; }
   .dialog-file { margin: 5px 0 16px; overflow-wrap: anywhere; color: #b8d0e2; font: 600 11px/1.45 ui-monospace, monospace; }
   .source-warning { margin: -7px 0 14px; padding: 8px 10px; color: #ffe4a8; background: #352d18; border: 1px solid #66562b; border-radius: 9px; font-size: 11px; }
+  .source-value-note { margin: -7px 0 14px; padding: 8px 10px; color: #dfe6ec; background: #1f262d; border: 1px solid #435260; border-radius: 9px; font-size: 11px; }
   label { display: block; margin: 12px 0 6px; color: #d4d8dc; font-size: 12px; font-weight: 720; }
   input, textarea { width: 100%; min-height: 44px; padding: 11px 12px; color: #fff; background: #17161b; border: 1px solid #5d5963; border-radius: 4px; }
   textarea:disabled { color: #8f8994; background: repeating-linear-gradient(135deg,#1b191d,#1b191d 10px,#211e23 10px,#211e23 20px); border-color: #47424b; cursor: not-allowed; }
