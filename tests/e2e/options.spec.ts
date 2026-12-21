@@ -315,3 +315,23 @@ test('source dialog names file and field path and preselects nothing', async ({ 
     ]);
   }
 });
+
+test('keeps a text with nested markup protected without allowSourceValueEditing', async ({
+  page,
+}) => {
+  await openGuide(page, '/guides/linked-note/');
+  const { toolbar } = await enableEditor(page);
+  const note = page.locator('main p.note');
+  await expect(note.locator('a')).toHaveText('welcome guide');
+  await expect
+    .poll(async () => note.getAttribute('data-astro-ve-protection'), { timeout: 10_000 })
+    .toBe('protected');
+  await note.dispatchEvent('click');
+  const lockCard = toolbar.locator('.selection-lock-card');
+  await expect(lockCard).toBeVisible();
+  await expect(lockCard).toContainText('other content inside it');
+  await expect(toolbar.locator('.source-value-note')).toHaveCount(2);
+  for (const hint of await toolbar.locator('.source-value-note').all()) {
+    await expect(hint).toBeHidden();
+  }
+});

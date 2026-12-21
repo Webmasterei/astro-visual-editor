@@ -27,3 +27,5 @@ export const SEO_CAPABILITIES_EVENT = `${APP_ID}:seo-capabilities`;
 export const SEO_CAPABILITIES_RESULT_EVENT = `${APP_ID}:seo-capabilities-result`;
 export const SECTION_DISCOVERY_EVENT = `${APP_ID}:section-discovery`;
 export const SECTION_DISCOVERY_RESULT_EVENT = `${APP_ID}:section-discovery-result`;
+export const SOURCE_VALUE_EVENT = `${APP_ID}:source-value`;
+export const SOURCE_VALUE_RESULT_EVENT = `${APP_ID}:source-value-result`;

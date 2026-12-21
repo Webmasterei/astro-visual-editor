@@ -14,6 +14,7 @@ import {
   parseSourceDiscoveryRequest,
   parseSectionDiscoveryRequest,
   parseSeoCapabilitiesRequest,
+  parseSourceValueRequest,
 } from './shared/protocol.js';
 import {
   APP_ID,
@@ -45,6 +46,8 @@ import {
   SECTION_DISCOVERY_RESULT_EVENT,
   SEO_CAPABILITIES_EVENT,
   SEO_CAPABILITIES_RESULT_EVENT,
+  SOURCE_VALUE_EVENT,
+  SOURCE_VALUE_RESULT_EVENT,
 } from './shared/events.js';
 import type {
   EditabilityPolicyResponse,
@@ -58,9 +61,11 @@ import type {
   SourceDiscoveryResponse,
   SectionDiscoveryResponse,
   SeoCapabilitiesResponse,
+  SourceValueResponse,
 } from './shared/types.js';
 import { EditabilityPolicyManager } from './server/editability-policy.js';
 import { TransactionManager } from './server/transaction-manager.js';
+import { readSourceValue } from './server/source-value.js';
 import { discoverSectionRegions, discoverSources } from './server/source-discovery.js';
 import {
   buildRouteFileIndex,
@@ -316,6 +321,35 @@ export default function astroVisualEditor(
             };
           }
           toolbar.send(SEO_CAPABILITIES_RESULT_EVENT, response);
+        });
+
+        toolbar.on(SOURCE_VALUE_EVENT, async (raw: unknown) => {
+          let response: SourceValueResponse;
+          try {
+            const request = parseSourceValueRequest(raw);
+            const ids = { clientId: request.clientId, requestId: request.requestId };
+            if (!options.allowSourceValueEditing) {
+              response = {
+                ...ids,
+                success: false,
+                error: 'Source value editing is not enabled (allowSourceValueEditing).',
+              };
+            } else if (!writeEnabled) {
+              response = { ...ids, success: false, error: remoteWarning };
+            } else {
+              response = await readSourceValue(projectRoot, sourceRoot, request, options);
+            }
+          } catch (error) {
+            const candidate = raw as { clientId?: unknown; requestId?: unknown };
+            response = {
+              clientId: typeof candidate?.clientId === 'string' ? candidate.clientId : 'invalid',
+              requestId: typeof candidate?.requestId === 'string' ? candidate.requestId : 'invalid',
+              success: false,
+              error: error instanceof Error ? error.message : 'Unknown source value error.',
+            };
+          }
+          if (!response.success) logger.warn(`Source value read rejected: ${response.error}`);
+          toolbar.send(SOURCE_VALUE_RESULT_EVENT, response);
         });
 
         toolbar.on(PREVIEW_EVENT, async (raw: unknown) => {

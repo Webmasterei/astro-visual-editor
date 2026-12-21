@@ -5,10 +5,11 @@ import visualEditor from '@opacedev/astro-visual-editor';
 // The options profile (AVE_DEMO_PROFILE=options) turns on opt-in options that
 // change discovery; the default profile keeps the upstream behaviour the main
 // Playwright suite describes. The route-file profile is the same with automatic
-// matching limited to the file that declares the route.
+// matching limited to the file that declares the route. The source-value
+// profile is the options profile with allowSourceValueEditing turned on.
 const profile = process.env.AVE_DEMO_PROFILE;
 const optionsProfile =
-  profile === 'options' || profile === 'route-file'
+  profile === 'options' || profile === 'route-file' || profile === 'source-value'
     ? {
         routeField: {
           field: 'route',
@@ -19,6 +20,7 @@ const optionsProfile =
         markdownBodyMatch: 'whole',
         showEditorSetup: true,
         showDiscoveryReasons: true,
+        ...(profile === 'source-value' ? { allowSourceValueEditing: true } : {}),
       }
     : {};
 
