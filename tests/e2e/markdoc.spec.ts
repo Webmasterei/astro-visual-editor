@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
@@ -11,7 +11,11 @@ const notesSource = fileURLToPath(
 );
 
 // enableEditor, openGuide, expectUnlocked, restoreFiles and changedLines are
-// copied from source-value.spec.ts.
+// copied from source-value.spec.ts. restoreFiles differs in one point: it
+// replaces the file in one step, as the editor does. The page imports the file
+// with ?raw. When Vite reads it between truncating and writing, it keeps the
+// empty text, because the file watcher drops a second change that follows
+// within milliseconds.
 async function enableEditor(page: Page): Promise<{ toolbar: Locator; workbench: Locator }> {
   const toolbar = page.locator('astro-dev-toolbar').last();
   const workbench = toolbar.locator('.workbench');
@@ -49,7 +53,8 @@ async function restoreFiles(page: Page, files: Array<[string, string]>): Promise
   let changed = false;
   for (const [path, contents] of files) {
     if ((await readFile(path, 'utf8')) === contents) continue;
-    await writeFile(path, contents);
+    await writeFile(`${path}.tmp`, contents);
+    await rename(`${path}.tmp`, path);
     changed = true;
   }
   if (changed) await page.waitForEvent('load', { timeout: 5_000 }).catch(() => undefined);
