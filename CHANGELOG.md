@@ -16,6 +16,10 @@ The project follows [Semantic Versioning](https://semver.org/).
   create a `{%` or `%}` delimiter.
 - With `showDiscoveryReasons`, the lock hint of a text that occurs only inside
   Markdoc markup says so instead of "not found".
+- `markdownBodyMatch: 'whole'` takes a complete cell of a pipe table as a whole
+  value, in Markdown and Markdoc files. Before, a cell counted as a part of a
+  sentence and stayed protected. The server refuses a pipe, a line break or a
+  backslash directly before the closing pipe in the new text of a cell.
 
 ## 0.1.0-beta.7.wp.5 - 2026-12-18
 

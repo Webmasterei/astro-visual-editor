@@ -147,3 +147,43 @@ test('keeps a text inside a Markdoc tag protected and names the reason', async (
   const lockCard = toolbar.locator('.selection-inspector .selection-lock-card');
   await expect(lockCard).toContainText('only inside Markdoc markup');
 });
+
+test('edits one table cell', async ({ page }) => {
+  const original = await readFile(notesSource, 'utf8');
+  try {
+    await openGuide(page, route);
+    const editor = await enableEditor(page);
+    await saveText(editor, page.locator('main td', { hasText: '30 seconds' }), '45 seconds');
+
+    await expect.poll(async () => readFile(notesSource, 'utf8')).toContain('45 seconds');
+    expect(changedLines(original, await readFile(notesSource, 'utf8'))).toEqual([
+      ['| Timeout | 30 seconds |', '| Timeout | 45 seconds |'],
+    ]);
+  } finally {
+    await restoreFiles(page, [[notesSource, original]]);
+  }
+});
+
+test('refuses a pipe in a table cell', async ({ page }) => {
+  const original = await readFile(notesSource, 'utf8');
+  try {
+    await openGuide(page, route);
+    const { toolbar, workbench } = await enableEditor(page);
+    const cell = page.locator('main td', { hasText: '30 seconds' });
+    await expectUnlocked(cell);
+    await cell.dispatchEvent('click');
+    const textBox = toolbar.locator('#ave-inspector-text');
+    await expect(textBox).toHaveValue('30 seconds');
+    await textBox.fill('30 | 45 seconds');
+    await workbench.getByRole('button', { name: 'Open changes tray, 1 queued change' }).click();
+    await workbench.getByRole('button', { name: /Save and apply \(1\)/ }).click();
+
+    // The preview already refuses, so there is no confirm dialog. The editor
+    // shows its general sentence; the dev-server log names the pipe.
+    await expect(workbench.getByText('We could not safely apply one of these')).toBeVisible();
+    await expect(workbench.locator('.change[data-failed="true"]')).toBeVisible();
+    expect(await readFile(notesSource, 'utf8')).toBe(original);
+  } finally {
+    await restoreFiles(page, [[notesSource, original]]);
+  }
+});

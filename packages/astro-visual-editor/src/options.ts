@@ -65,7 +65,7 @@ export interface AstroVisualEditorOptions {
   /**
    * How a rendered text may match Markdown body source. `substring` (default)
    * accepts any occurrence; `whole` only a complete paragraph, heading, list
-   * item, link text or emphasis span, never part of a word or sentence.
+   * item, table cell, link text or emphasis span, never part of a word or sentence.
    */
   markdownBodyMatch?: 'substring' | 'whole';
   /**
