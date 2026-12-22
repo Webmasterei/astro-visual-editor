@@ -4,12 +4,17 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { normalizeOptions, type AstroVisualEditorOptions } from '../src/options.js';
 import {
+  applyChangeWithAdapter,
+  describeSeoCapabilitiesWithAdapter,
+  readFieldValueWithAdapter,
+} from '../src/server/adapters/index.js';
+import {
   findMarkdocMarkupRanges,
   maskMarkdocMarkup,
   overlapsMarkdocMarkup,
 } from '../src/server/markdoc-body.js';
 import { discoverSources } from '../src/server/source-discovery.js';
-import type { SourceDiscoveryBatchResult } from '../src/shared/types.js';
+import type { SourceDiscoveryBatchResult, TextEditorChange } from '../src/shared/types.js';
 
 /** The kind and the source text of every range, which reads better than offsets. */
 function markup(body: string): Array<[string, string]> {
@@ -255,5 +260,192 @@ describe('source discovery in .mdoc files', () => {
     const { results, searchedFiles } = await search(['Release notes'], {});
     expect(results[0]!.candidates).toEqual([]);
     expect(searchedFiles).toBe(0);
+  });
+});
+
+describe('writing .mdoc files', () => {
+  const linkedValue = '[Link](/x/) and **bold**';
+  const source = releaseNotes.replace(
+    'title: Release notes\n',
+    `title: Release notes\ndescription: What is new\nnote: '${linkedValue}'\n`,
+  );
+  const paragraph = 'The importer now keeps empty lines.';
+
+  function textChange(overrides: Partial<TextEditorChange>): TextEditorChange {
+    return {
+      kind: 'text',
+      id: 'change',
+      route: '/release/',
+      filePath: 'src/notes/release.mdoc',
+      selector: 'p',
+      oldText: paragraph,
+      newText: 'The importer keeps every line.',
+      ...overrides,
+    };
+  }
+
+  const apply = (
+    change: TextEditorChange,
+    text = source,
+    options: AstroVisualEditorOptions = {},
+  ): Promise<string> => applyChangeWithAdapter(text, '.mdoc', change, normalizeOptions(options));
+
+  function changedLines(before: string, after: string): Array<[string, string]> {
+    const left = before.split('\n');
+    const right = after.split('\n');
+    expect(right).toHaveLength(left.length);
+    return left
+      .map((line, index): [string, string] => [line, right[index]!])
+      .filter(([line, next]) => line !== next);
+  }
+
+  it('writes only the line of a frontmatter field', async () => {
+    const saved = await apply(
+      textChange({
+        sourcePath: 'frontmatter.title',
+        oldText: 'Release notes',
+        newText: 'Release news',
+      }),
+    );
+    expect(changedLines(source, saved)).toEqual([['title: Release notes', 'title: Release news']]);
+  });
+
+  it('writes only the line of a paragraph at its confirmed offset', async () => {
+    const saved = await apply(
+      textChange({ sourcePath: `markdown:body:${source.indexOf(paragraph)}` }),
+    );
+    expect(changedLines(source, saved)).toEqual([[paragraph, 'The importer keeps every line.']]);
+  });
+
+  it('writes the heading, not the same text in the code fence', async () => {
+    const saved = await apply(
+      textChange({
+        sourcePath: `markdown:body:${source.indexOf('What changed')}`,
+        oldText: 'What changed',
+        newText: 'What is new',
+      }),
+    );
+    expect(changedLines(source, saved)).toEqual([['## What changed', '## What is new']]);
+  });
+
+  it('refuses an offset inside a tag, a code fence or a comment', async () => {
+    const offsets: Array<[string, number]> = [
+      ['Before you upgrade', source.indexOf('Before you upgrade')],
+      ['What changed', source.lastIndexOf('What changed')],
+      ['Before you upgrade', source.lastIndexOf('Before you upgrade')],
+    ];
+    for (const [oldText, offset] of offsets) {
+      const line = source.slice(0, offset).split('\n').length;
+      await expect(
+        apply(textChange({ sourcePath: `markdown:body:${offset}`, oldText })),
+      ).rejects.toThrow(
+        `The text at src/notes/release.mdoc line ${line} is inside Markdoc markup (a tag, code fence or comment) and cannot be edited here.`,
+      );
+    }
+  });
+
+  it('refuses tag delimiters in the new text, also when they form with a neighbour', async () => {
+    const sourcePath = `markdown:body:${source.indexOf(paragraph)}`;
+    for (const newText of ['A {% note %} B', 'A {% B', 'A %} B']) {
+      await expect(apply(textChange({ sourcePath, newText }))).rejects.toThrow(
+        'Markdoc tag delimiters ({% and %}) are not allowed in edited text (src/notes/release.mdoc).',
+      );
+    }
+    await expect(
+      apply(
+        textChange({ sourcePath: 'markdown:body:1', oldText: 'Text', newText: '% Text' }),
+        '{Text\n',
+      ),
+    ).rejects.toThrow('Markdoc tag delimiters');
+  });
+
+  it('needs a confirmed source mapping', async () => {
+    await expect(apply(textChange({}))).rejects.toThrow(
+      'Markdoc body edits need a confirmed source mapping (src/notes/release.mdoc). Run source discovery again.',
+    );
+  });
+
+  it('refuses a stale or invalid offset', async () => {
+    const offset = source.indexOf(paragraph);
+    for (const value of [offset + 1, 0, source.length + 10, -4, 'x']) {
+      await expect(apply(textChange({ sourcePath: `markdown:body:${value}` }))).rejects.toThrow(
+        'mapping is stale',
+      );
+    }
+  });
+
+  it('refuses a body offset that points into the frontmatter, even when the text matches', async () => {
+    const offset = source.indexOf('What is new');
+    await expect(
+      apply(textChange({ sourcePath: `markdown:body:${offset}`, oldText: 'What is new' })),
+    ).rejects.toThrow('mapping is stale');
+  });
+
+  it('applies two body changes of one file one after the other', async () => {
+    const callout = 'Back up the settings file.';
+    const lower = textChange({
+      sourcePath: `markdown:body:${source.indexOf(callout)}`,
+      oldText: callout,
+      newText: 'Back up all of the settings files.',
+    });
+    const upper = textChange({ sourcePath: `markdown:body:${source.indexOf(paragraph)}` });
+    // The transaction manager applies the changes of a file bottom-up.
+    const saved = await apply(upper, await apply(lower));
+    expect(changedLines(source, saved)).toEqual([
+      [paragraph, 'The importer keeps every line.'],
+      [callout, 'Back up all of the settings files.'],
+    ]);
+  });
+
+  it('reads and writes the SEO fields of the frontmatter', async () => {
+    const fields = await describeSeoCapabilitiesWithAdapter(
+      source,
+      '.mdoc',
+      'src/notes/release.mdoc',
+    );
+    expect(fields.title).toEqual({ editable: true, value: 'Release notes' });
+    const before = {
+      title: 'Release notes',
+      description: 'What is new',
+      keywords: '',
+      canonical: '',
+      ogTitle: '',
+      ogDescription: '',
+      robots: '',
+    };
+    const saved = await applyChangeWithAdapter(
+      source,
+      '.mdoc',
+      {
+        kind: 'seo',
+        id: 'seo',
+        route: '/release/',
+        filePath: 'src/notes/release.mdoc',
+        before,
+        after: { ...before, description: 'All changes' },
+      },
+      normalizeOptions(),
+    );
+    expect(changedLines(source, saved)).toEqual([
+      ['description: What is new', 'description: All changes'],
+    ]);
+  });
+
+  it('reads and writes a frontmatter field as its source value', async () => {
+    expect(readFieldValueWithAdapter(source, '.mdoc', 'note')).toBe(linkedValue);
+    const change = textChange({
+      sourcePath: 'note',
+      oldText: linkedValue,
+      newText: '[Link](/x/) and **strong**',
+      valueFormat: 'source',
+    });
+    const enabled = { allowSourceValueEditing: true };
+    expect(changedLines(source, await apply(change, source, enabled))).toEqual([
+      [`note: '${linkedValue}'`, "note: '[Link](/x/) and **strong**'"],
+    ]);
+    await expect(apply(change)).rejects.toThrow('Source value edits are not enabled');
+    await expect(
+      apply({ ...change, sourcePath: 'markdown:body:9' }, source, enabled),
+    ).rejects.toThrow('need a structured data-astro-edit-path');
   });
 });

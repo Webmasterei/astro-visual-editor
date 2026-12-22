@@ -12,6 +12,7 @@ import {
   applyAstroText,
   describeAstroSeoCapabilities,
 } from './astro.js';
+import { applyMarkdocText } from './markdoc.js';
 import {
   applyMarkdownSeo,
   applyMarkdownText,
@@ -31,6 +32,7 @@ import {
 export const SOURCE_VALUE_EXTENSIONS: readonly EditableFileExtension[] = [
   '.md',
   '.mdx',
+  '.mdoc',
   '.json',
   '.jsonc',
   '.yaml',
@@ -43,7 +45,7 @@ export function readFieldValueWithAdapter(
   extension: string,
   sourcePath: string,
 ): string {
-  if (extension === '.md' || extension === '.mdx')
+  if (extension === '.md' || extension === '.mdx' || extension === '.mdoc')
     return readMarkdownFieldValue(source, sourcePath);
   if (extension === '.json' || extension === '.jsonc')
     return readJsonFieldValue(source, sourcePath);
@@ -80,7 +82,8 @@ export async function describeSeoCapabilitiesWithAdapter(
   filePath: string,
 ): Promise<Record<SeoField, SeoFieldCapability>> {
   if (extension === '.astro') return describeAstroSeoCapabilities(source, filePath);
-  if (extension === '.md' || extension === '.mdx') return describeMarkdownSeoCapabilities(source);
+  if (extension === '.md' || extension === '.mdx' || extension === '.mdoc')
+    return describeMarkdownSeoCapabilities(source);
   throw new Error(`SEO editing is not supported for ${extension} files.`);
 }
 
@@ -105,7 +108,8 @@ export async function applyChangeWithAdapter(
       }
     }
     if (extension === '.astro') return applyAstroSeo(source, change);
-    if (extension === '.md' || extension === '.mdx') return applyMarkdownSeo(source, change);
+    if (extension === '.md' || extension === '.mdx' || extension === '.mdoc')
+      return applyMarkdownSeo(source, change);
     throw new Error(`SEO editing is not supported for ${extension} files.`);
   }
 
@@ -118,6 +122,7 @@ export async function applyChangeWithAdapter(
       'MDX body edits require a structured data-astro-edit-path; expression-safe body editing is not enabled.',
     );
   }
+  if (extension === '.mdoc') return applyMarkdocText(source, change);
   if (extension === '.md' || extension === '.mdx') return applyMarkdownText(source, change);
   throw new Error(`No source adapter is available for ${extension} files.`);
 }
