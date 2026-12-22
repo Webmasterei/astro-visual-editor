@@ -19,6 +19,7 @@ import {
   describeMarkdownSeoCapabilities,
   readMarkdownFieldValue,
 } from './markdown.js';
+import { validateMarkdownTableCellEdit } from '../markdown-table.js';
 import {
   applyJsonSections,
   applyJsonText,
@@ -121,6 +122,9 @@ export async function applyChangeWithAdapter(
     throw new Error(
       'MDX body edits require a structured data-astro-edit-path; expression-safe body editing is not enabled.',
     );
+  }
+  if (options.markdownBodyMatch === 'whole' && change.sourcePath?.startsWith('markdown:body:')) {
+    validateMarkdownTableCellEdit(source, change);
   }
   if (extension === '.mdoc') return applyMarkdocText(source, change);
   if (extension === '.md' || extension === '.mdx') return applyMarkdownText(source, change);

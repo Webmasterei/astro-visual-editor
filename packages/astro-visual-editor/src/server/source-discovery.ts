@@ -12,6 +12,7 @@ import {
   overlapsMarkdocMarkup,
   type MarkdocMarkupRange,
 } from './markdoc-body.js';
+import { isMarkdownTableCell } from './markdown-table.js';
 import { findRouteFile, type RouteFileIndex } from './route-files.js';
 import type {
   SourceCandidate,
@@ -283,10 +284,11 @@ function isBlankLine(body: string, from: number, to: number): boolean {
 
 /**
  * True when body[start, end) is a whole Markdown value: a complete heading,
- * list item, quote line or stand-alone paragraph line, a link text, or a
- * complete emphasis or code span. Never a part of a word or a sentence.
+ * list item, quote line or stand-alone paragraph line, a cell of a pipe table, a
+ * link text, or a complete emphasis or code span. Never a part of a word or a sentence.
  */
 function isWholeMarkdownValue(body: string, start: number, end: number): boolean {
+  if (isMarkdownTableCell(body, start, end)) return true;
   const { line, lineEnd } = lineBounds(body, start, end);
   const before = body.slice(line, start);
   const after = body.slice(end, lineEnd).replace(/\r$/u, '');

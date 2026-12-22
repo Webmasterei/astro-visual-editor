@@ -825,10 +825,13 @@ limit sends a larger request, which still has to fit `maxRequestBytes`.
 
 `markdownBodyMatch: 'whole'` lets a rendered text match Markdown body source
 only as a complete value: a heading, a list item, a quote line, a paragraph
-line between blank lines, a link text or a complete emphasis or code span. A
-short label rendered from code (a breadcrumb such as "Start") then no longer
-maps into a longer word or sentence of an unrelated Markdown file. The default
-`substring` keeps the previous behaviour.
+line between blank lines, a cell of a pipe table, a link text or a complete
+emphasis or code span. A short label rendered from code (a breadcrumb such as
+"Start") then no longer maps into a longer word or sentence of an unrelated
+Markdown file. Under `whole`, the server refuses a pipe or a line break in the
+new text of a table cell, because either would break the row. Cells are
+recognised in rows that start with a pipe. The default `substring` keeps the
+previous behaviour.
 
 `showEditorSetup: true` shows the Editor Setup button again for a local owner
 (`editabilityRole: 'owner'` on a loopback dev server). There, source-protected
