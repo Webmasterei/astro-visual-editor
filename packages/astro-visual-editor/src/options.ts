@@ -28,6 +28,10 @@ export interface AstroVisualEditorOptions {
   excludeSelectors?: string[];
   fileMappings?: Record<string, string>;
   selectorMappings?: Record<string, string>;
+  /**
+   * Source files the editor may read and write. `.mdoc` (Markdoc) is opt-in:
+   * frontmatter as in Markdown; body text outside tags, code fences and comments.
+   */
   allowedExtensions?: EditableFileExtension[];
   sectionTemplates?: SectionTemplate[];
   /** Optional local routes exposed as a compact switcher for a project's test fixture. */

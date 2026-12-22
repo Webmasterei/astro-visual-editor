@@ -317,3 +317,26 @@ describe('selectSetupCandidate', () => {
     expect(selectSetupCandidate([likely, own], 'route-file')).toBe(own);
   });
 });
+
+describe('buildRouteFileIndex with .mdoc files', () => {
+  const routeField = { field: 'route', directories: ['src/notes'] };
+  const files = {
+    'src/notes/release.mdoc': '---\nroute: /notes/release/\n---\n{% note %}\nText\n{% /note %}\n',
+    'src/notes/draft.mdoc': '---\ntitle: Draft\n---\nText\n',
+  };
+
+  it('indexes the frontmatter route once .mdoc is allowed', async () => {
+    const { root, src } = await project(files);
+    const options = normalizeOptions({ routeField, allowedExtensions: ['.mdoc'] });
+    const index = await buildRouteFileIndex(root, src, options);
+    expect(findRouteFile(index, '/notes/release')).toBe('src/notes/release.mdoc');
+    expect(index.missingFieldFiles).toEqual(['src/notes/draft.mdoc']);
+  });
+
+  it('does not read .mdoc files by default', async () => {
+    const { root, src } = await project(files);
+    const index = await buildRouteFileIndex(root, src, normalizeOptions({ routeField }));
+    expect(index.fileByRoute.size).toBe(0);
+    expect(index.missingFieldFiles).toEqual([]);
+  });
+});

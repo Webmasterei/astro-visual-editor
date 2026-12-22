@@ -1,9 +1,15 @@
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { normalizeOptions, type AstroVisualEditorOptions } from '../src/options.js';
 import {
   findMarkdocMarkupRanges,
   maskMarkdocMarkup,
   overlapsMarkdocMarkup,
 } from '../src/server/markdoc-body.js';
+import { discoverSources } from '../src/server/source-discovery.js';
+import type { SourceDiscoveryBatchResult } from '../src/shared/types.js';
 
 /** The kind and the source text of every range, which reads better than offsets. */
 function markup(body: string): Array<[string, string]> {
@@ -127,5 +133,127 @@ describe('overlapsMarkdocMarkup', () => {
     expect(overlapsMarkdocMarkup(ranges, 8, 10)).toBe(true);
     expect(overlapsMarkdocMarkup(ranges, 9, 11)).toBe(false);
     expect(overlapsMarkdocMarkup([], 0, 5)).toBe(false);
+  });
+});
+
+const releaseNotes = `---
+title: Release notes
+---
+
+## What changed
+
+The importer now keeps empty lines.
+
+{% callout title="Before you upgrade" %}
+Back up the settings file.
+{% /callout %}
+
+\`\`\`text {% label="Example" %}
+What changed
+\`\`\`
+
+<!-- Before you upgrade -->
+`;
+
+describe('source discovery in .mdoc files', () => {
+  const markdocOptions: AstroVisualEditorOptions = {
+    allowedExtensions: ['.md', '.mdoc'],
+    markdownBodyMatch: 'whole',
+  };
+
+  async function search(
+    texts: string[],
+    options: AstroVisualEditorOptions,
+    source = releaseNotes,
+  ): Promise<{ results: SourceDiscoveryBatchResult[]; searchedFiles?: number }> {
+    const root = await mkdtemp(join(tmpdir(), 'ave-markdoc-'));
+    await mkdir(join(root, 'src', 'notes'), { recursive: true });
+    await writeFile(join(root, 'src', 'notes', 'release.mdoc'), source);
+    const response = await discoverSources(
+      root,
+      join(root, 'src'),
+      {
+        clientId: 'client',
+        requestId: 'request',
+        route: '/release/',
+        selector: 'p',
+        text: '',
+        batch: texts.map((text) => ({ selector: text, text })),
+      },
+      normalizeOptions(options),
+    );
+    expect(response.success).toBe(true);
+    return { results: response.results!, searchedFiles: response.searchedFiles };
+  }
+
+  it('finds a frontmatter field by its path', async () => {
+    const { results } = await search(['Release notes'], markdocOptions);
+    expect(results[0]!.candidates).toMatchObject([
+      {
+        filePath: 'src/notes/release.mdoc',
+        sourcePath: 'frontmatter.title',
+        format: 'markdown',
+        line: 2,
+      },
+    ]);
+  });
+
+  it('maps a paragraph to its offset in the file', async () => {
+    const text = 'The importer now keeps empty lines.';
+    const { results } = await search([text], markdocOptions);
+    expect(results[0]!.candidates).toHaveLength(1);
+    const { sourcePath, line, reason } = results[0]!.candidates[0]!;
+    expect(sourcePath).toBe(`markdown:body:${releaseNotes.indexOf(text)}`);
+    expect(line).toBe(7);
+    expect(reason).toContain('Exact Markdoc body text.');
+  });
+
+  it('finds a heading once although a code fence repeats it', async () => {
+    for (const markdownBodyMatch of ['whole', 'substring'] as const) {
+      const { results } = await search(['What changed'], { ...markdocOptions, markdownBodyMatch });
+      expect(results[0]!.candidates.map((candidate) => candidate.line)).toEqual([5]);
+    }
+  });
+
+  it('takes a paragraph between tag lines as a whole value', async () => {
+    const { results } = await search(['Back up the settings file.'], markdocOptions);
+    expect(results[0]!.candidates.map((candidate) => candidate.line)).toEqual([10]);
+  });
+
+  it('takes a heading before its annotation as a whole value', async () => {
+    const { results } = await search(['Setup'], markdocOptions, '## Setup {% #setup %}\n');
+    expect(results[0]!.candidates.map((candidate) => candidate.sourcePath)).toEqual([
+      'markdown:body:3',
+    ]);
+  });
+
+  it('never matches a text inside markup and counts it only with showDiscoveryReasons', async () => {
+    for (const markdownBodyMatch of ['whole', 'substring'] as const) {
+      const options = { ...markdocOptions, markdownBodyMatch };
+      const silent = await search(['Before you upgrade'], options);
+      expect(silent.results).toEqual([{ selector: 'Before you upgrade', candidates: [] }]);
+
+      const explained = await search(['Before you upgrade', 'Release notes'], {
+        ...options,
+        showDiscoveryReasons: true,
+      });
+      expect(explained.results[0]).toMatchObject({ candidates: [], markupMatchCount: 2 });
+      expect(explained.results[1]).not.toHaveProperty('markupMatchCount');
+    }
+  });
+
+  it('counts a part of a sentence as partial, not as markup', async () => {
+    const { results } = await search(['importer'], {
+      ...markdocOptions,
+      showDiscoveryReasons: true,
+    });
+    expect(results[0]).toMatchObject({ candidates: [], partialMatchCount: 1 });
+    expect(results[0]).not.toHaveProperty('markupMatchCount');
+  });
+
+  it('does not search .mdoc files by default', async () => {
+    const { results, searchedFiles } = await search(['Release notes'], {});
+    expect(results[0]!.candidates).toEqual([]);
+    expect(searchedFiles).toBe(0);
   });
 });

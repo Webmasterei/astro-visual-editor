@@ -1,5 +1,5 @@
 export type EditableFileExtension =
-  '.astro' | '.md' | '.mdx' | '.json' | '.jsonc' | '.yaml' | '.yml';
+  '.astro' | '.md' | '.mdx' | '.mdoc' | '.json' | '.jsonc' | '.yaml' | '.yml';
 
 export interface SectionTemplate {
   id: string;
@@ -322,6 +322,11 @@ export interface SourceDiscoveryBatchResult {
   fileCount?: number;
   /** With showDiscoveryReasons: Markdown body occurrences rejected by markdownBodyMatch 'whole'. */
   partialMatchCount?: number;
+  /**
+   * With showDiscoveryReasons: Markdoc body occurrences inside tags, code
+   * fences or comments, which are never matched; only when above zero.
+   */
+  markupMatchCount?: number;
 }
 
 export interface SourceDiscoveryResponse extends ClientMessage {

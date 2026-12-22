@@ -5,6 +5,13 @@ import { parseAstroSource as parseAstro } from './adapters/astro-parse.js';
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { parseDocument } from 'yaml';
 import type { NormalizedOptions } from '../options.js';
+import { frontmatter, markdownBodyStart } from './adapters/markdown.js';
+import {
+  findMarkdocMarkupRanges,
+  maskMarkdocMarkup,
+  overlapsMarkdocMarkup,
+  type MarkdocMarkupRange,
+} from './markdoc-body.js';
 import { findRouteFile, type RouteFileIndex } from './route-files.js';
 import type {
   SourceCandidate,
@@ -304,28 +311,25 @@ interface MarkdownMatchResult {
   partialMatchCount: number;
 }
 
+function frontmatterMatches(source: string, text: string): Match[] {
+  const block = frontmatter(source);
+  if (!block) return [];
+  return yamlMatches(block.body, text, 'frontmatter').map((match) => ({
+    ...match,
+    line: lineAt(source, block.start) + match.line - 1,
+  }));
+}
+
 function markdownMatches(
   source: string,
   text: string,
   allowBody: boolean,
   wholeValues = false,
 ): MarkdownMatchResult {
-  const frontmatter = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u);
-  const matches: Match[] = [];
+  const matches = frontmatterMatches(source, text);
   let partialMatchCount = 0;
-  if (frontmatter?.[1]) {
-    const start = source.indexOf(frontmatter[1]);
-    matches.push(
-      ...yamlMatches(frontmatter[1], text, 'frontmatter').map((match) => ({
-        ...match,
-        line: lineAt(source, start) + match.line - 1,
-      })),
-    );
-  }
   if (!allowBody) return { matches, partialMatchCount };
-  const bodyStart = frontmatter
-    ? source.indexOf('---', source.indexOf(frontmatter[1]!) + frontmatter[1]!.length) + 3
-    : 0;
+  const bodyStart = markdownBodyStart(source);
   const body = source.slice(bodyStart);
   let cursor = 0;
   while (cursor <= body.length) {
@@ -345,6 +349,60 @@ function markdownMatches(
     cursor = found + Math.max(1, text.length);
   }
   return { matches, partialMatchCount };
+}
+
+/** The body of one Markdoc file, scanned once for all texts of a search. */
+interface MarkdocBody {
+  readonly bodyStart: number;
+  readonly body: string;
+  /** Same length as `body`, with tags, code fences and comments blanked. */
+  readonly masked: string;
+  readonly ranges: readonly MarkdocMarkupRange[];
+}
+
+function readMarkdocBody(source: string): MarkdocBody {
+  const bodyStart = markdownBodyStart(source);
+  const body = source.slice(bodyStart);
+  const ranges = findMarkdocMarkupRanges(body);
+  return { bodyStart, body, masked: maskMarkdocMarkup(body, ranges), ranges };
+}
+
+/**
+ * Like markdownMatches, but an occurrence that touches Markdoc markup is only
+ * counted. A line that holds nothing but markup counts as blank, so a
+ * paragraph between two tag lines is a whole value.
+ */
+function markdocMatches(
+  source: string,
+  { bodyStart, body, masked, ranges }: MarkdocBody,
+  text: string,
+  wholeValues: boolean,
+): MarkdownMatchResult & { markupMatchCount: number } {
+  const matches = frontmatterMatches(source, text);
+  let partialMatchCount = 0;
+  let markupMatchCount = 0;
+  for (
+    let found = body.indexOf(text);
+    found !== -1;
+    found = body.indexOf(text, found + text.length)
+  ) {
+    const end = found + text.length;
+    if (overlapsMarkdocMarkup(ranges, found, end)) markupMatchCount += 1;
+    else if (wholeValues && !isWholeMarkdownValue(masked, found, end)) partialMatchCount += 1;
+    else {
+      const absolute = bodyStart + found;
+      matches.push({
+        sourcePath: `markdown:body:${absolute}`,
+        line: lineAt(source, absolute),
+        reason: 'Exact Markdoc body text.',
+      });
+    }
+  }
+  return { matches, partialMatchCount, markupMatchCount };
+}
+
+function addCount(counts: Map<string, number>, selector: string, count: number): void {
+  if (count > 0) counts.set(selector, (counts.get(selector) ?? 0) + count);
 }
 
 /** Lists editable source files below `sourceRoot`, bounded to MAX_DISCOVERY_FILES. */
@@ -424,12 +482,14 @@ export async function discoverSources(
       : [{ selector: request.selector, text: request.text }];
     const perQuery = new Map<string, SourceCandidate[]>();
     const partialMatchCountBySelector = new Map<string, number>();
+    const markupMatchCountBySelector = new Map<string, number>();
     for (const query of queries)
       if (!perQuery.has(query.selector)) perQuery.set(query.selector, []);
     for (const fullPath of listing.files) {
       const source = await readFile(fullPath, 'utf8');
       const filePath = displayPath(projectRoot, fullPath);
       const extension = extname(fullPath).toLowerCase();
+      const markdocBody = extension === '.mdoc' ? readMarkdocBody(source) : undefined;
       for (const query of queries) {
         if (!query.text) continue;
         let matches: Match[] = [];
@@ -446,11 +506,17 @@ export async function discoverSources(
             options.markdownBodyMatch === 'whole',
           );
           matches = markdown.matches;
-          if (markdown.partialMatchCount > 0)
-            partialMatchCountBySelector.set(
-              query.selector,
-              (partialMatchCountBySelector.get(query.selector) ?? 0) + markdown.partialMatchCount,
-            );
+          addCount(partialMatchCountBySelector, query.selector, markdown.partialMatchCount);
+        } else if (markdocBody) {
+          const markdoc = markdocMatches(
+            source,
+            markdocBody,
+            query.text,
+            options.markdownBodyMatch === 'whole',
+          );
+          matches = markdoc.matches;
+          addCount(partialMatchCountBySelector, query.selector, markdoc.partialMatchCount);
+          addCount(markupMatchCountBySelector, query.selector, markdoc.markupMatchCount);
         }
         for (const match of matches) {
           const hinted = request.hintedFilePath === filePath;
@@ -489,6 +555,9 @@ export async function discoverSources(
                 candidateCount: candidates.length,
                 fileCount: new Set(candidates.map((candidate) => candidate.filePath)).size,
                 partialMatchCount: partialMatchCountBySelector.get(selector) ?? 0,
+                ...(markupMatchCountBySelector.has(selector)
+                  ? { markupMatchCount: markupMatchCountBySelector.get(selector) }
+                  : {}),
               }
             : {}),
         })),

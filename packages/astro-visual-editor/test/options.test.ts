@@ -242,3 +242,13 @@ describe('allowSourceValueEditing', () => {
     ).toBe(true);
   });
 });
+
+describe('allowedExtensions with .mdoc', () => {
+  it('keeps .mdoc when listed and leaves it out by default', () => {
+    expect(normalizeOptions({ allowedExtensions: ['.md', '.mdoc'] }).allowedExtensions).toEqual([
+      '.md',
+      '.mdoc',
+    ]);
+    expect(normalizeOptions().allowedExtensions).not.toContain('.mdoc');
+  });
+});
