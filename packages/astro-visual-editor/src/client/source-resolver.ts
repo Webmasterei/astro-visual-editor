@@ -115,6 +115,7 @@ export type DiscoveryOutcome =
     }
   | { kind: 'not-found'; searchedFileCount: number; truncated: boolean }
   | { kind: 'partial-word'; partialMatchCount: number }
+  | { kind: 'inside-markup'; markupMatchCount: number }
   | { kind: 'failed'; error: string };
 
 const discoveryOutcomesByRoute = new Map<string, Map<string, DiscoveryOutcome>>();
@@ -195,6 +196,8 @@ export function buildDiscoveryOutcome(
   }
   if ((entry.partialMatchCount ?? 0) > 0)
     return { kind: 'partial-word', partialMatchCount: entry.partialMatchCount! };
+  if ((entry.markupMatchCount ?? 0) > 0)
+    return { kind: 'inside-markup', markupMatchCount: entry.markupMatchCount! };
   return { kind: 'not-found', searchedFileCount, truncated };
 }
 

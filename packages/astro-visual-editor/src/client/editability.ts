@@ -286,6 +286,12 @@ export function formatDiscoveryExplanation(
         custom: false,
       };
     }
+    case 'inside-markup':
+      return {
+        summary: `This text occurs only inside Markdoc markup (a tag, code fence or comment; ${formatTimes(outcome.markupMatchCount)}), which the editor does not change.`,
+        action: 'Change it in the source file.',
+        custom: false,
+      };
     case 'failed':
       return {
         summary: `The automatic source search failed: ${outcome.error}`,
