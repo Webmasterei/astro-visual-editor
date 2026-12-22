@@ -368,3 +368,31 @@ describe('discovery outcome with automaticMatch route-file', () => {
     expect(text.action).toContain('developer');
   });
 });
+
+describe('discovery outcome for a text inside Markdoc markup', () => {
+  it('is reported after a partial word and before not found', () => {
+    expect(
+      buildDiscoveryOutcome({ selector: 'p', candidates: [], markupMatchCount: 1 }, 6, false),
+    ).toEqual({ kind: 'inside-markup', markupMatchCount: 1 });
+    expect(
+      buildDiscoveryOutcome(
+        { selector: 'p', candidates: [], partialMatchCount: 1, markupMatchCount: 1 },
+        6,
+        false,
+      ),
+    ).toEqual({ kind: 'partial-word', partialMatchCount: 1 });
+  });
+
+  it('says that the editor does not change markup', () => {
+    const text = formatDiscoveryExplanation(
+      { kind: 'inside-markup', markupMatchCount: 2 },
+      setupConfig,
+    );
+    expect(text).toEqual({
+      summary:
+        'This text occurs only inside Markdoc markup (a tag, code fence or comment; 2 times), which the editor does not change.',
+      action: 'Change it in the source file.',
+      custom: false,
+    });
+  });
+});

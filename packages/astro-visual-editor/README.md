@@ -242,9 +242,33 @@ Selecting the paragraph, or a link inside it, loads the value as written in the
 file (for example `Read the [guide](/guides/) first.`) into the text box. The
 page keeps showing the rendered text until the change is saved; Astro then
 reloads it. Only the element's own annotation counts, not one on an ancestor,
-and only text fields in Markdown/MDX frontmatter, JSON and YAML can be read.
+and only text fields in Markdown/MDX/Markdoc frontmatter, JSON and YAML can be
+read.
 The server refuses a source-value change without the option, without a
 structured field path, for Markdown body text and for `.astro` files.
+
+### Markdoc (`.mdoc`)
+
+Markdoc files are opt-in. Add `.mdoc` to `allowedExtensions`, together with the
+other formats the project uses:
+
+```js
+visualEditor({
+  allowedExtensions: ['.astro', '.md', '.mdoc', '.json', '.yaml'],
+});
+```
+
+Frontmatter works as in Markdown: field paths, SEO fields, `routeField` and,
+with `allowSourceValueEditing`, source values. In the body, only text outside
+Markdoc markup can be edited, and only at the position the source search
+confirmed. Tags and annotations (`{% ... %}`) with their attributes, code fences
+and comments are never matched and never written; the server refuses a change
+that touches them. It also refuses a new text that would create `{%` or `%}`.
+
+A tag ends where the Markdoc parser ends it: at the first `%}` outside a quoted
+string. The editor brings its own small scanner for this and has no dependency
+on Markdoc. A code fence inside a block quote, or indented by more than three
+spaces, is not recognised as one.
 
 Selector and route mappings are also supported:
 
@@ -390,8 +414,8 @@ visualEditor({
 ```
 
 Literal Astro head elements are updated/inserted and compiler-validated.
-Markdown/MDX SEO updates use YAML frontmatter. Changing a value leaves every
-other line as it is. Adding or removing a field rewrites the block and is
+Markdown/MDX/Markdoc SEO updates use YAML frontmatter. Changing a value leaves
+every other line as it is. Adding or removing a field rewrites the block and is
 refused, with the line number, when that would reformat other lines.
 
 When a route delegates its head to a layout, each editable field must be
@@ -426,7 +450,9 @@ interface AstroVisualEditorOptions {
   excludeSelectors?: string[];
   fileMappings?: Record<string, string>;
   selectorMappings?: Record<string, string>;
-  allowedExtensions?: Array<'.astro' | '.md' | '.mdx' | '.json' | '.jsonc' | '.yaml' | '.yml'>;
+  allowedExtensions?: Array<
+    '.astro' | '.md' | '.mdx' | '.mdoc' | '.json' | '.jsonc' | '.yaml' | '.yml'
+  >; // all except .mdoc by default
   sectionTemplates?: SectionTemplate[];
   demoPages?: Array<{ id: string; label: string; path: string; description: string }>;
   maxChanges?: number;
@@ -487,10 +513,11 @@ stays disabled until a candidate is chosen. Off by default, as before.
 search left a text protected: the text occurs several times (with the number of
 occurrences and files), it lies beyond `zeroStepTextLimit`, it occurs in no
 searched file, it occurs only inside a longer word or sentence of Markdown body
-text under `markdownBodyMatch: 'whole'`, or the search is still running or
-failed. A `data-astro-edit-locked-reason` attribute and a matching
-`lockedAreaMessages` entry take precedence over these reasons. Off by default;
-without it the server answers and the editor reads as before.
+text under `markdownBodyMatch: 'whole'`, it occurs only inside Markdoc markup (a
+tag, code fence or comment), or the search is still running or failed. A
+`data-astro-edit-locked-reason` attribute and a matching `lockedAreaMessages`
+entry take precedence over these reasons. Off by default; without it the server
+answers and the editor reads as before.
 
 `allowSourceValueEditing: true` edits an annotated text with nested markup as
 the source value of its field (see "Text with links or emphasis"). Off by
@@ -505,6 +532,7 @@ both disabled by default.
 - Exact rendered values can be discovered in Astro, Markdown/frontmatter,
   JSON/JSONC and YAML; ambiguous candidates require owner confirmation.
 - Unstructured MDX body expressions are refused.
+- In Markdoc files, tag attributes, code fences and comments are not editable.
 - Section setup can map contiguous Astro children and complete JSON/JSONC or
   YAML arrays. Markdown body heading reordering and filtered, merged or
   transformed subsets are not inferred automatically.

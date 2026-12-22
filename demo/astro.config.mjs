@@ -6,21 +6,42 @@ import visualEditor from '@opacedev/astro-visual-editor';
 // change discovery; the default profile keeps the upstream behaviour the main
 // Playwright suite describes. The route-file profile is the same with automatic
 // matching limited to the file that declares the route. The source-value
-// profile is the options profile with allowSourceValueEditing turned on.
+// profile is the options profile with allowSourceValueEditing turned on. The
+// markdoc profile is the route-file profile with .mdoc sources turned on.
 const profile = process.env.AVE_DEMO_PROFILE;
 const optionsProfile =
-  profile === 'options' || profile === 'route-file' || profile === 'source-value'
+  profile === 'options' ||
+  profile === 'route-file' ||
+  profile === 'source-value' ||
+  profile === 'markdoc'
     ? {
         routeField: {
           field: 'route',
-          directories: ['src/content/guides'],
-          ...(profile === 'route-file' ? { automaticMatch: 'route-file' } : {}),
+          directories:
+            profile === 'markdoc' ? ['src/content/guides', 'src/markdoc'] : ['src/content/guides'],
+          ...(profile === 'route-file' || profile === 'markdoc'
+            ? { automaticMatch: 'route-file' }
+            : {}),
         },
         seoFields: ['title', 'description'],
         markdownBodyMatch: 'whole',
         showEditorSetup: true,
         showDiscoveryReasons: true,
         ...(profile === 'source-value' ? { allowSourceValueEditing: true } : {}),
+        ...(profile === 'markdoc'
+          ? {
+              allowedExtensions: [
+                '.astro',
+                '.md',
+                '.mdx',
+                '.json',
+                '.jsonc',
+                '.yaml',
+                '.yml',
+                '.mdoc',
+              ],
+            }
+          : {}),
       }
     : {};
 

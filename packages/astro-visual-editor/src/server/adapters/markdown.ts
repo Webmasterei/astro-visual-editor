@@ -25,6 +25,12 @@ export function frontmatter(source: string): Frontmatter | undefined {
   return { start, end: start + match[1]!.length, body: match[1]! };
 }
 
+/** Offset where the document body starts: after the closing frontmatter fence, or 0 without one. */
+export function markdownBodyStart(source: string): number {
+  const block = frontmatter(source);
+  return block ? source.indexOf('---', block.end) + 3 : 0;
+}
+
 function readFrontmatter(source: string): { block: Frontmatter; document: Document } {
   const block = frontmatter(source);
   if (!block) throw new Error('Markdown source has no YAML frontmatter block.');

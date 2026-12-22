@@ -1,0 +1,23 @@
+---
+import source from '../../markdoc/release-notes.mdoc?raw';
+import { renderMarkdocSubset } from '../../lib/render-markdoc-subset';
+
+const [, header = '', body = ''] = source.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/u) ?? [];
+const title = header.match(/^title: (.+)$/mu)?.[1];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/favicon.png" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <main>
+      <h1>{title}</h1>
+      <Fragment set:html={renderMarkdocSubset(body)} />
+    </main>
+  </body>
+</html>

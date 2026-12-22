@@ -32,7 +32,7 @@ export interface RouteFileProblem {
 }
 
 const MAX_LISTED_FILES = 10;
-const routeExtensions = new Set(['.md', '.mdx', '.json', '.jsonc', '.yaml', '.yml']);
+const routeExtensions = new Set(['.md', '.mdx', '.mdoc', '.json', '.jsonc', '.yaml', '.yml']);
 
 /** `/über-uns/`, `/%C3%BCber-uns` and `über-uns` all become `/über-uns`; `/` stays `/`. */
 export function normalizeRoute(route: string): string {
@@ -66,7 +66,9 @@ function declaredRoute(source: string, extension: string, field: string): string
     if (errors.length > 0) return undefined;
   } else {
     const yamlSource =
-      extension === '.md' || extension === '.mdx' ? frontmatter(source)?.body : source;
+      extension === '.md' || extension === '.mdx' || extension === '.mdoc'
+        ? frontmatter(source)?.body
+        : source;
     if (yamlSource === undefined) return undefined;
     const document = parseDocument(yamlSource);
     if (document.errors.length > 0) return undefined;
@@ -77,7 +79,7 @@ function declaredRoute(source: string, extension: string, field: string): string
 }
 
 /**
- * Reads every Markdown, MDX, JSON and YAML file below the configured
+ * Reads every Markdown, MDX, Markdoc, JSON and YAML file below the configured
  * directories and indexes the route each one declares. I/O errors on a
  * directory that exists propagate, so the caller can report them.
  */

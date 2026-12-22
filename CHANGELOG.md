@@ -4,6 +4,19 @@ All notable changes to this project will be documented here.
 
 The project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- Markdoc (`.mdoc`) sources, opt-in through `allowedExtensions`; the default
+  list is unchanged. Frontmatter works as in Markdown, including SEO fields,
+  `routeField` and `allowSourceValueEditing`. Body text is matched and written
+  only outside tags, code fences and comments, and only at a confirmed position.
+  The server refuses a change inside such markup and a new text that would
+  create a `{%` or `%}` delimiter.
+- With `showDiscoveryReasons`, the lock hint of a text that occurs only inside
+  Markdoc markup says so instead of "not found".
+
 ## 0.1.0-beta.7.wp.5 - 2026-12-18
 
 Fork release based on 0.1.0-beta.7, following 0.1.0-beta.7.wp.4.
